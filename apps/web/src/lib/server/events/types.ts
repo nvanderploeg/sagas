@@ -1,5 +1,6 @@
 import type { RealmView } from '../domain/realm-view.ts';
 import type { QuestView } from '../domain/quest-view.ts';
+import type { AttachmentView } from '../domain/attachments.ts';
 import type { CommentView } from '../domain/comments.ts';
 import type { LabourView } from '../domain/labour-view.ts';
 import type { PathChange, ScrollView } from '../domain/scroll-view.ts';
@@ -31,6 +32,8 @@ export type EventData = {
 	'labour.commented': { comment: CommentView };
 	'labour.comment_edited': { comment: CommentView };
 	'labour.comment_deleted': { id: number; labourId: number };
+	'attachment.added': { attachment: AttachmentView };
+	'attachment.removed': { attachment: AttachmentView };
 	'quest.created': { quest: QuestView };
 	'quest.updated': { quest: QuestView };
 	'quest.deleted': { id: number; realmId: number };
@@ -69,6 +72,8 @@ const TYPES: { [K in EventType]: true } = {
 	'labour.commented': true,
 	'labour.comment_edited': true,
 	'labour.comment_deleted': true,
+	'attachment.added': true,
+	'attachment.removed': true,
 	'quest.created': true,
 	'quest.updated': true,
 	'quest.deleted': true,

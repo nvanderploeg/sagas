@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '#lib/server/db/client.ts';
 import { eventRealms } from '#lib/server/db/schema.ts';
 import { addQuestLabour, createQuest } from '#lib/server/domain/quests.ts';
+import { createScroll } from '#lib/server/domain/scrolls.ts';
 import { deleteLabour, moveLabour } from '#lib/server/domain/labours.ts';
 import { write } from '#lib/server/domain/write.ts';
 import { testDb } from '#lib/server/test/db.ts';
@@ -31,6 +32,7 @@ describe('Realms an Event touches', () => {
 		const b = (await seedRealm(db, 'BM')).id;
 		const labour = await seedLabour(db, { realmId: a });
 		const scrollView = { realmId: b };
+		const scroll = await createScroll(db, await seedActor(db), { realmId: b, title: 'Notes' });
 		const cases: Record<EventType, [EventSpec, number[]]> = {
 			'realm.created': [spec('realm.created', { realm: { id: a } }), [a]],
 			'realm.updated': [spec('realm.updated', { realm: { id: a } }), [a]],
@@ -56,6 +58,14 @@ describe('Realms an Event touches', () => {
 			'labour.comment_deleted': [
 				spec('labour.comment_deleted', { id: 1, labourId: labour.id }),
 				[a]
+			],
+			'attachment.added': [
+				spec('attachment.added', { attachment: { labourId: labour.id, scrollId: null } }),
+				[a]
+			],
+			'attachment.removed': [
+				spec('attachment.removed', { attachment: { labourId: null, scrollId: scroll.id } }),
+				[b]
 			],
 			'quest.created': [spec('quest.created', { quest: { realmId: a } }), []],
 			'quest.updated': [spec('quest.updated', { quest: { realmId: a } }), []],

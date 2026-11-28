@@ -9,7 +9,8 @@ const STATUS: Record<DomainErrorCode, number> = {
 	invalid: 400,
 	not_found: 404,
 	conflict: 409,
-	forbidden: 403
+	forbidden: 403,
+	unavailable: 503
 };
 
 export function signedIn(locals: App.Locals): AuthUser {
