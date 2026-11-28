@@ -4,8 +4,10 @@ import { DomainError } from '#lib/server/domain/errors.ts';
 import { addComment, deleteComment, editComment } from '#lib/server/domain/comments.ts';
 import { addQuestLabour, removeQuestLabour } from '#lib/server/domain/quests.ts';
 import {
+	createLabour,
 	deleteLabour,
 	moveLabour,
+	readLabour,
 	resolveLabourKey,
 	setParent,
 	updateLabour,
@@ -69,6 +71,24 @@ export const actions: Actions = {
 			if (form.has('substateId')) patch.substateId = optionalInt(form, 'substateId');
 			const labour = await updateLabour(getDb(), actor, int(form, 'labourId'), patch);
 			return { key: labour.key };
+		});
+	},
+
+	createChild: async ({ request, locals }) => {
+		const actor = signedIn(locals);
+		const form = await request.formData();
+		return perform('createChild', async () => {
+			const db = getDb();
+			const labourId = int(form, 'labourId');
+			const parent = await readLabour(db, labourId);
+			const child = await createLabour(db, actor, {
+				realmId: parent.realmId,
+				title: text(form, 'title'),
+				ownerId: actor.id,
+				parentId: labourId,
+				placement: 'bottom'
+			});
+			return { child: toJson(child) };
 		});
 	},
 

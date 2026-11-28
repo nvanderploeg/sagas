@@ -1,4 +1,4 @@
-import { expect, holdAction, holdLoads, live, recordText, test } from './fixtures/ui.ts';
+import { expect, holdAction, holdLoads, live, recordText, signIn, test } from './fixtures/ui.ts';
 
 test.describe('labour page', () => {
 	test('a long line in a code block scrolls inside the page', async ({ page, ui }) => {
@@ -15,6 +15,50 @@ test.describe('labour page', () => {
 			view: document.documentElement.clientWidth
 		}));
 		expect(widths.page).toBeLessThanOrEqual(widths.view);
+	});
+
+	test('adds a child from the page and cancels without creating one', async ({ page, ui }) => {
+		const p = await ui.realm();
+		const t = await ui.labour(p.id, { title: 'Parent work' });
+		await page.goto(`/l/${t.key}`);
+		await live(page);
+
+		await page.getByRole('button', { name: 'Add child' }).click();
+		await page.getByLabel('Child title').fill('Abandoned');
+		await page.getByLabel('Child title').press('Escape');
+		await expect(page.getByLabel('Child title')).toHaveCount(0);
+		await expect(page.getByTestId('children')).toHaveCount(0);
+
+		await page.getByRole('button', { name: 'Add child' }).click();
+		await page.getByLabel('Child title').fill('   ');
+		await page.getByRole('button', { name: 'Create child' }).click();
+		await expect(page.getByRole('alert')).toBeVisible();
+		await expect(page.getByLabel('Child title')).toHaveValue('   ');
+		await expect(page.getByTestId('children')).toHaveCount(0);
+		await page.getByLabel('Child title').press('Escape');
+		await page.getByRole('button', { name: 'Add child' }).click();
+		await expect(page.getByLabel('Child title')).toHaveValue('');
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await page.getByLabel('Child title').fill('First child');
+		await page.getByRole('button', { name: 'Create child' }).click();
+		await expect(page.getByTestId('children')).toContainText('First child');
+		await expect(page.getByLabel('Child title')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Add child' })).toBeVisible();
+	});
+
+	test('a viewer is not offered Add child', async ({ browser, ui }) => {
+		const p = await ui.realm();
+		const t = await ui.labour(p.id, { title: 'Read only' });
+		const name = `vic${Date.now()}`;
+		const email = `${name}@e2e.test`;
+		const viewer = await ui.human(name, 'Vic Viewer', email);
+		await ui.join(p.id, viewer.id, 'viewer');
+		const { context, page } = await signIn(browser, email);
+		await page.goto(`/l/${t.key}`);
+		await live(page);
+		await expect(page.getByRole('heading', { name: 'Children' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Add child' })).toHaveCount(0);
+		await context.close();
 	});
 
 	test('edits the title and the Markdown description, rendered without raw HTML', async ({

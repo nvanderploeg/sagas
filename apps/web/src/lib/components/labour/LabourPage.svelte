@@ -148,6 +148,50 @@
 		focusSoon(() => editBodyButton);
 	}
 
+	let addingChild = $state(false);
+	let childDraft = $state('');
+	let creatingChild = $state(false);
+	let addChildButton = $state<HTMLButtonElement | null>(null);
+	let childField = $state<HTMLInputElement | null>(null);
+
+	function openChild() {
+		childDraft = '';
+		addingChild = true;
+		focusSoon(() => childField);
+	}
+
+	function closeChild() {
+		addingChild = false;
+		childDraft = '';
+		errors.delete('createChild');
+		focusSoon(() => addChildButton);
+	}
+
+	async function createChild() {
+		const title = childDraft;
+		if (!view || creatingChild) return;
+		creatingChild = true;
+		errors.delete('createChild');
+		try {
+			const done = await act('createChild', { labourId: view.labour.id, title });
+			const child = done.child as Labour;
+			await live.mutate(
+				(v) => ({
+					...v,
+					children: v.children.some((c) => c.id === child.id)
+						? v.children.map((c) => (c.id === child.id ? child : c))
+						: [...v.children, child]
+				}),
+				async () => done as typeof done & { seq: number }
+			);
+			closeChild();
+		} catch (error) {
+			errors.set('createChild', (error as Error).message);
+		} finally {
+			creatingChild = false;
+		}
+	}
+
 	async function saveTitle() {
 		const title = titleDraft.trim();
 		if (!title) return;
@@ -456,6 +500,41 @@
 								<li><LabourRow labour={child} realms={view.realms} {people} /></li>
 							{/each}
 						</ul>
+					{/if}
+					{#if canEdit}
+						<div class="border-t border-line px-5 py-3">
+							{#if addingChild}
+								<form
+									class="flex flex-wrap gap-2"
+									onsubmit={(e) => {
+										e.preventDefault();
+										createChild();
+									}}
+								>
+									<input
+										class="field min-w-0 flex-1"
+										aria-label="Child title"
+										bind:this={childField}
+										bind:value={childDraft}
+										onkeydown={(e) => e.key === 'Escape' && closeChild()}
+									/>
+									<button class="btn btn-primary" type="submit" disabled={creatingChild}
+										>Create child</button
+									>
+									<button class="btn btn-quiet" type="button" onclick={closeChild}>Cancel</button>
+								</form>
+								{#if errors.get('createChild')}<p role="alert" class="error mt-2">
+										{errors.get('createChild')}
+									</p>{/if}
+							{:else}
+								<button
+									class="btn btn-quiet"
+									type="button"
+									bind:this={addChildButton}
+									onclick={openChild}>Add child</button
+								>
+							{/if}
+						</div>
 					{/if}
 				</section>
 
