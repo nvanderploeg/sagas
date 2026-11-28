@@ -9,6 +9,8 @@ import { BundleError } from '#lib/server/admin/manifest.ts';
 import { UploadError, createUploads } from '#lib/server/admin/upload.ts';
 import { importMaxBytes } from '#lib/server/config.ts';
 import { getDb } from '#lib/server/db/index.ts';
+import { StorageError } from '#lib/server/storage/driver.ts';
+import { storageState } from '#lib/server/storage/registry.ts';
 import type { RequestHandler } from './$types';
 
 let uploads: ReturnType<typeof createUploads> | undefined;
@@ -16,7 +18,11 @@ let uploads: ReturnType<typeof createUploads> | undefined;
 function uploadsFor() {
 	uploads ??= createUploads(getDb(), {
 		maxBytes: importMaxBytes,
-		maxExpandedBytes: importMaxBytes * 4
+		maxExpandedBytes: importMaxBytes * 4,
+		get storage() {
+			const state = storageState();
+			return state.available ? state.driver : null;
+		}
 	});
 	return uploads;
 }
@@ -43,6 +49,7 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 		if (e instanceof UploadError) error(e.status, e.message);
 		if (e instanceof BusyError) error(409, e.message);
 		if (e instanceof BundleError) error(422, e.message);
+		if (e instanceof StorageError) error(e.status, e.message);
 		throw e;
 	}
 };

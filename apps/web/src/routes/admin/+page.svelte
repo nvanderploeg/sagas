@@ -80,6 +80,7 @@
 		tables: { name: string; rows: number }[];
 		migrations: { tag: string; date: string }[];
 		buildMigrations: number;
+		exportEstimate: { rowsBytes: number; files: number; fileBytes: number };
 	} | null>(null);
 	let statsError = $state<string | null>(null);
 
@@ -297,8 +298,27 @@
 			Downloads one .zip: a consistent snapshot of the database and a manifest with checksums.
 			Webhook secrets stay encrypted; the new host needs the same <code>WEBHOOK_KEY</code>.
 		</p>
-		<form method="POST" action="/admin/export">
-			<button type="submit" class="btn btn-primary">Download export</button>
+		<form method="POST" action="/admin/export" class="grid gap-3">
+			<label class="flex items-center gap-2 text-sm">
+				<input type="checkbox" name="files" value="1" />
+				<span>Include attachment files</span>
+			</label>
+			{#if stats}
+				{@const estimate = stats.exportEstimate}
+				<p class="text-sm text-muted" data-testid="export-estimate">
+					About {bytes(estimate.rowsBytes)} without files, {bytes(
+						estimate.rowsBytes + estimate.fileBytes
+					)}
+					with {estimate.files} attachment {estimate.files === 1 ? 'file' : 'files'}.
+				</p>
+				{#if estimate.rowsBytes + estimate.fileBytes > data.importMaxBytes}
+					<p role="alert" class="error" data-testid="export-size-warning">
+						A bundle with files would be larger than {bytes(data.importMaxBytes)}, so a server with
+						the same <code>SAGAS_IMPORT_MAX_BYTES</code> could not import it.
+					</p>
+				{/if}
+			{/if}
+			<button type="submit" class="btn btn-primary w-fit">Download export</button>
 		</form>
 	</section>
 
