@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { randomBytes } from 'node:crypto';
 import { building, dev } from '$app/env';
 import { crossSiteFormRefusal } from '#lib/server/auth/csrf.ts';
 import { gate, isMcpPath, skipsCookieAuth, unauthorizedResponse } from '#lib/server/auth/access.ts';
@@ -9,9 +10,11 @@ import { AuthUnavailableError } from '#lib/server/auth/firebase.ts';
 import { authFromRequest, SESSION_COOKIE } from '#lib/server/auth/request.ts';
 import { gateRedirect } from '#lib/ui/return-path.ts';
 import {
+	checkBodySizeLimit,
 	embeddingModelDir,
 	embeddingThreads,
 	eventRetentionMs,
+	storageConfig,
 	surveyRetentionMs,
 	webhookAllowPrivate,
 	webhookConcurrency,
@@ -35,10 +38,13 @@ import { schedulePruning } from '#lib/server/events/log.ts';
 import { assertDisableBeforeRetention, createDispatcher } from '#lib/server/webhooks/dispatcher.ts';
 import { setDispatcher } from '#lib/server/webhooks/registry.ts';
 import { safeFetch } from '#lib/server/webhooks/safe-fetch.ts';
+import { createLocalDriver } from '#lib/server/storage/local.ts';
+import { startStorage } from '#lib/server/storage/registry.ts';
 import { pauseKeyChanged } from '#lib/server/webhooks/store.ts';
 
 export const init: ServerInit = async () => {
 	if (building) return;
+	if (!dev) checkBodySizeLimit(storageConfig.maxBytes, process.env.BODY_SIZE_LIMIT);
 	await migrateDatabase();
 	const db = getDb();
 	await rebuildDerived(db);
@@ -48,7 +54,22 @@ export const init: ServerInit = async () => {
 	await scheduleRecurrences(db);
 	if (webhookKey) await startWebhooks(db, webhookKey);
 	void startEmbeddings(db);
+	void startLocalStorage();
 };
+
+async function startLocalStorage(): Promise<void> {
+	try {
+		const driver = createLocalDriver({
+			dir: storageConfig.dir,
+			secret: storageConfig.secret ?? randomBytes(32),
+			maxBytes: storageConfig.maxBytes,
+			now: Date.now
+		});
+		await startStorage(driver, { retryMs: 60_000 });
+	} catch (error) {
+		console.error('sagas storage failed to start', error);
+	}
+}
 
 async function startWebhooks(db: Db, key: Buffer): Promise<void> {
 	assertDisableBeforeRetention(webhookDisableAfterMs, eventRetentionMs);

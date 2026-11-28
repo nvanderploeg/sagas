@@ -1,4 +1,5 @@
 import { text } from '@sveltejs/kit';
+import { isSignedStoragePath } from './access.ts';
 
 // Add a path only if it authenticates its caller without cookies.
 const CSRF_EXEMPT_PATHS = new Set(['/oauth/token', '/oauth/register']);
@@ -21,7 +22,7 @@ export function crossSiteFormRefusal(
 	selfOrigin: string,
 	pathname: string
 ): Response | null {
-	if (CSRF_EXEMPT_PATHS.has(pathname)) return null;
+	if (CSRF_EXEMPT_PATHS.has(pathname) || isSignedStoragePath(pathname)) return null;
 	const contentType = request.headers.get('content-type');
 	const formLike = !contentType || isFormContentType(contentType);
 	if (!formLike || !MUTATING_METHODS.has(request.method)) return null;
