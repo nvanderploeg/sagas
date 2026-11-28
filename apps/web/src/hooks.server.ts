@@ -39,7 +39,8 @@ import { assertDisableBeforeRetention, createDispatcher } from '#lib/server/webh
 import { setDispatcher } from '#lib/server/webhooks/registry.ts';
 import { safeFetch } from '#lib/server/webhooks/safe-fetch.ts';
 import { createLocalDriver } from '#lib/server/storage/local.ts';
-import { startStorage } from '#lib/server/storage/registry.ts';
+import { startStorage, storageState } from '#lib/server/storage/registry.ts';
+import { scheduleStorageSweep } from '#lib/server/storage/sweep.ts';
 import { pauseKeyChanged } from '#lib/server/webhooks/store.ts';
 
 export const init: ServerInit = async () => {
@@ -52,6 +53,7 @@ export const init: ServerInit = async () => {
 	await scheduleAgentPruning(db, surveyRetentionMs);
 	await scheduleOAuthPruning(db);
 	await scheduleRecurrences(db);
+	scheduleStorageSweep(db, storageState);
 	if (webhookKey) await startWebhooks(db, webhookKey);
 	void startEmbeddings(db);
 	void startLocalStorage();
