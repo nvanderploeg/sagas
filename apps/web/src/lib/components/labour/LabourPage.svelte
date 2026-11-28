@@ -6,12 +6,14 @@
 	import { resolve } from '$app/paths';
 	import LabourLayer from '#lib/components/agent/LabourLayer.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import AttachmentPanel from '#lib/components/AttachmentPanel.svelte';
 	import Burst from '#lib/components/Burst.svelte';
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import LabourPicker, { type Match } from '#lib/components/LabourPicker.svelte';
 	import LabourRow from '#lib/components/LabourRow.svelte';
+	import type { AttachmentJson } from '#lib/live/attachments.ts';
 	import { applyToLabourPage, touchedLabours } from '#lib/live/apply.ts';
 	import type { LiveEvent, Labour, LabourPageView } from '#lib/live/types.ts';
 	import { LiveView } from '#lib/live/view.svelte.ts';
@@ -25,8 +27,17 @@
 		seq,
 		page: loaded,
 		me,
-		people: everyone
-	}: { seq: number; page: LabourPageView; me: Person; people: Person[] } = $props();
+		people: everyone,
+		attachments,
+		canEdit
+	}: {
+		seq: number;
+		page: LabourPageView;
+		me: Person;
+		people: Person[];
+		attachments: AttachmentJson[];
+		canEdit: boolean;
+	} = $props();
 
 	let glow = $state<{ actor: Person; n: number } | null>(null);
 	let glows = 0;
@@ -532,6 +543,8 @@
 						</div>
 					</form>
 				</section>
+
+				<AttachmentPanel {attachments} {seq} owner={{ labourId: view.labour.id }} {canEdit} />
 			</div>
 
 			<aside

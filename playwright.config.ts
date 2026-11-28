@@ -55,7 +55,10 @@ export default defineConfig({
 				HOST_HEADER: '',
 				FIREBASE_PROJECT_ID: firebaseProject,
 				FIREBASE_AUTH_EMULATOR_HOST: `${authHost}:${authPort}`,
-				ADMIN_EMAILS: adminEmail
+				ADMIN_EMAILS: adminEmail,
+				BODY_SIZE_LIMIT: '27262976',
+				SAGAS_STORAGE_DIR: join(runDir, 'files'),
+				SAGAS_STORAGE_SECRET: 'e2e-storage-secret-at-least-32-chars'
 			}
 		}
 	]

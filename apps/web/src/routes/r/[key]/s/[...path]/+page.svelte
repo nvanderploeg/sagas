@@ -16,7 +16,7 @@
 
 {#if data.page}
 	{#key data.page.scroll.id}
-		<ScrollPage page={data.page} seq={data.seq} />
+		<ScrollPage page={data.page} seq={data.seq} attachments={data.attachments} />
 	{/key}
 {:else if data.missing}
 	{@const missing = data.missing}

@@ -13,7 +13,7 @@ import {
 } from '#lib/server/domain/labours.ts';
 import { readAtSeq } from '#lib/server/events/log.ts';
 import { int, optionalInt, perform, signedIn, text } from '#lib/server/ui/form.ts';
-import { canSeeRealm } from '#lib/server/domain/access.ts';
+import { accessEnforced, atLeast, canSeeRealm, memberRole } from '#lib/server/domain/access.ts';
 import {
 	attachmentActions,
 	labourOwner,
@@ -31,7 +31,13 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	if (found.key !== params.key) redirect(307, `/l/${found.key}`);
 	try {
 		const { seq, value } = await readAtSeq(db, (tx) => readLabourPage(tx, viewer, found.id));
-		return { seq, page: toJson(value), attachments: await readAttachments(viewer, found.key) };
+		const role = await memberRole(db, found.realmId, viewer.id);
+		return {
+			seq,
+			page: toJson(value),
+			attachments: await readAttachments(viewer, found.key),
+			canEdit: !accessEnforced() || (role !== null && atLeast(role, 'editor'))
+		};
 	} catch (e) {
 		if (e instanceof DomainError && e.code === 'not_found') error(404, 'No Labour has that key');
 		throw e;
