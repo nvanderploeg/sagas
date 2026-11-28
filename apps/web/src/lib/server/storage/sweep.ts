@@ -29,23 +29,32 @@ export async function sweepStorage(
 			.limit(batchSize);
 		if (batch.length === 0) break;
 		for (const { key } of batch) {
-			try {
-				await driver.delete(key);
-			} catch (error) {
-				if (!(error instanceof StorageError && error.status === 404)) {
-					failed++;
-					await db
-						.update(storageDeletions)
-						.set({
-							attempts: sql`${storageDeletions.attempts} + 1`,
-							lastError: error instanceof Error ? error.message : String(error)
-						})
-						.where(eq(storageDeletions.key, key));
-					continue;
+			const outcome = await db.transaction(async (tx) => {
+				const locked = await tx
+					.select({ key: storageDeletions.key })
+					.from(storageDeletions)
+					.where(eq(storageDeletions.key, key))
+					.for('update', { skipLocked: true });
+				if (locked.length === 0) return 'skipped';
+				try {
+					await driver.delete(key);
+				} catch (error) {
+					if (!(error instanceof StorageError && error.status === 404)) {
+						await tx
+							.update(storageDeletions)
+							.set({
+								attempts: sql`${storageDeletions.attempts} + 1`,
+								lastError: error instanceof Error ? error.message : String(error)
+							})
+							.where(eq(storageDeletions.key, key));
+						return 'failed';
+					}
 				}
-			}
-			await db.delete(storageDeletions).where(eq(storageDeletions.key, key));
-			deleted++;
+				await tx.delete(storageDeletions).where(eq(storageDeletions.key, key));
+				return 'deleted';
+			});
+			if (outcome === 'deleted') deleted++;
+			else if (outcome === 'failed') failed++;
 		}
 		after = batch[batch.length - 1].key;
 		if (batch.length < batchSize) break;
