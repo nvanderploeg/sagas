@@ -46,7 +46,7 @@ test.describe('live sync between two browsers', () => {
 		await live(other.page);
 
 		await other.page.getByRole('button', { name: 'Edit title' }).click();
-		await other.page.getByLabel('Title').fill('After');
+		await other.page.getByLabel('Title', { exact: true }).fill('After');
 		await other.page.getByRole('button', { name: 'Save title' }).click();
 		await other.page.getByLabel('State', { exact: true }).selectOption({ label: 'Closed' });
 

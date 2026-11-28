@@ -129,8 +129,8 @@
 				<p class="text-sm text-muted">
 					The board's columns, top to bottom here, left to right there. Labours in open States are
 					the ones ready to move forward; a Survey offers them and the rest unless asked for open
-					States only. "Moves on to" marks the usual
-					next States: hints for agents and buttons on a Labour, never limits.
+					States only. "Moves on to" marks the usual next States: hints for agents and buttons on a
+					Labour, never limits.
 				</p>
 			</div>
 			<ol class="panel track px-4 py-3 sm:px-5">

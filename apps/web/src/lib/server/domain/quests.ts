@@ -121,7 +121,8 @@ export async function updateQuest(
 			await requireActiveMember(tx, quest.realmId, changes.ownerId, 'Owner');
 		}
 
-		const { archivedAt: _archivedAt, ...fields } = changes;
+		const fields: typeof changes = { ...changes };
+		delete fields.archivedAt;
 		const changed =
 			archiveChanged ||
 			(Object.keys(fields) as (keyof Quest)[]).some(

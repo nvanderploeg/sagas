@@ -13,7 +13,7 @@ test.describe('scrolls', () => {
 		await page.getByRole('link', { name: 'Scrolls' }).click();
 		await expect(page).toHaveURL(new RegExp(`/r/${p.key}/s$`));
 
-		await page.getByLabel('Title').fill('Release process');
+		await page.getByLabel('Title', { exact: true }).fill('Release process');
 		await page.getByRole('button', { name: 'Create Scroll' }).click();
 		await expect(page).toHaveURL(new RegExp(`/r/${p.key}/s/release-process$`));
 		await expect(page.getByLabel('Body (Markdown)')).toBeFocused();
@@ -27,7 +27,7 @@ test.describe('scrolls', () => {
 
 		await missing.click();
 		await expect(page.getByTestId('missing-scroll')).toContainText('release-process/checklist');
-		await expect(page.getByLabel('Title')).toHaveValue('Checklist');
+		await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Checklist');
 		await page.getByRole('button', { name: 'Create this Scroll' }).click();
 		await expect(page).toHaveURL(new RegExp(`/r/${p.key}/s/release-process/checklist$`));
 		await page.getByRole('button', { name: 'Cancel' }).click();
@@ -146,7 +146,7 @@ test.describe('scrolls', () => {
 		await live(page);
 
 		await other.page.goto(`/r/${p.key}/s`);
-		await other.page.getByLabel('Title').fill('Second');
+		await other.page.getByLabel('Title', { exact: true }).fill('Second');
 		await other.page.getByRole('button', { name: 'Create Scroll' }).click();
 		await expect(other.page).toHaveURL(new RegExp(`/r/${p.key}/s/second$`));
 

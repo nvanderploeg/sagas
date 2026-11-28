@@ -10,7 +10,7 @@ const owns = (owner: AttachmentOwner, attachment: AttachmentJson) =>
 		? attachment.labourId === owner.labourId
 		: attachment.scrollId === owner.scrollId;
 
-// Applying twice gives the same list, so a load that read newer than its seq is safe.
+// Keep this idempotent: a load may read newer than its seq.
 export function applyToAttachments(
 	list: AttachmentJson[],
 	event: LiveEvent,

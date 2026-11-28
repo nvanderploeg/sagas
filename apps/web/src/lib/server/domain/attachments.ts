@@ -174,7 +174,7 @@ async function resolveOwner(db: Handle, viewer: Viewer, on: string): Promise<Own
 
 const ownerColumns = (owner: Owner) => ({ labourId: owner.labourId, scrollId: owner.scrollId });
 
-// A pending row is an in-flight upload, not yet an Attachment.
+// Keep pending rows (in-flight uploads) out of every read.
 const settled = or(isNull(attachments.status), eq(attachments.status, 'confirmed'));
 
 async function visibleRow(db: Handle, viewer: Viewer, id: number): Promise<Row> {

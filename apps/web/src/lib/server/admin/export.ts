@@ -24,7 +24,7 @@ export type ExportOptions = {
 	appVersion?: string;
 	now?: Date;
 	storage?: StorageDriver | null;
-	// Carry every confirmed file Attachment's bytes (format 3).
+	// Format 3 only.
 	embedFiles?: boolean;
 };
 

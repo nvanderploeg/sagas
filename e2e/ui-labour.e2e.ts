@@ -71,7 +71,7 @@ test.describe('labour page', () => {
 		await live(page);
 
 		await page.getByRole('button', { name: 'Edit title' }).click();
-		await page.getByLabel('Title').fill('Final title');
+		await page.getByLabel('Title', { exact: true }).fill('Final title');
 		await page.getByRole('button', { name: 'Save title' }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Final title');
 
@@ -267,7 +267,7 @@ test.describe('labour page', () => {
 		await page.getByRole('button', { name: 'Edit description' }).click();
 		await page.getByLabel('Description (Markdown)').fill('PARENT DRAFT');
 		await page.getByRole('button', { name: 'Edit title' }).click();
-		await page.getByLabel('Title').fill('Parent title draft');
+		await page.getByLabel('Title', { exact: true }).fill('Parent title draft');
 		await page.getByText('Move to another Realm').click();
 		await page.getByLabel('Target Realm').selectOption({ value: String(elsewhere.id) });
 
@@ -279,7 +279,7 @@ test.describe('labour page', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Open child');
 		await expect(page.getByTestId('markdown')).toHaveText('Child text');
 		await expect(page.getByLabel('Description (Markdown)')).toHaveCount(0);
-		await expect(page.getByLabel('Title')).toHaveCount(0);
+		await expect(page.getByLabel('Title', { exact: true })).toHaveCount(0);
 		await expect(page.getByLabel('Target State')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: `Move to ${elsewhere.key}` })).toHaveCount(0);
 		expect(await ui.readLabour(child.id)).toMatchObject({
@@ -394,11 +394,11 @@ test.describe('labour page', () => {
 		const editTitle = page.getByRole('button', { name: 'Edit title' });
 		await editTitle.focus();
 		await page.keyboard.press('Enter');
-		await expect(page.getByLabel('Title')).toBeFocused();
+		await expect(page.getByLabel('Title', { exact: true })).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(editTitle).toBeFocused();
 		await page.keyboard.press('Enter');
-		await page.getByLabel('Title').fill('Focus kept');
+		await page.getByLabel('Title', { exact: true }).fill('Focus kept');
 		await page.keyboard.press('Enter');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Focus kept');
 		await expect(editTitle).toBeFocused();

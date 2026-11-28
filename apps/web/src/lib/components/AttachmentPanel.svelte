@@ -70,7 +70,7 @@
 				reason: info.available ? '' : storage.reason
 			};
 		} catch {
-			// The panel stays as it was; the next upload reports the failure.
+			// Keep the last info: the next upload reports a real failure.
 		}
 	}
 

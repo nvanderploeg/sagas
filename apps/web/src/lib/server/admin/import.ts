@@ -45,7 +45,7 @@ export class BusyError extends Error {}
 export type ImportOptions = {
 	// Largest the Bundle may unpack to.
 	maxExpandedBytes: number;
-	// Where a format 3 Bundle's files go; null refuses one with 503.
+	// Where a format 3 Bundle's files go; null means none can be accepted.
 	storage?: StorageDriver | null;
 };
 
@@ -55,7 +55,6 @@ export type ImportResult = {
 	createdAt: string;
 	rows: Record<string, number>;
 	ignoredFiles: number;
-	// Files written to storage.
 	files: number;
 };
 
