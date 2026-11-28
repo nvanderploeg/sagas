@@ -130,7 +130,8 @@ describe('the baseline migration', () => {
 				'0000_baseline.sql',
 				'0001_user_banned_at.sql',
 				'0002_firebase_auth.sql',
-				'0003_quest_archived_at.sql'
+				'0003_quest_archived_at.sql',
+				'0004_attachments.sql'
 			]);
 		} finally {
 			rmSync(scratch, { recursive: true, force: true });

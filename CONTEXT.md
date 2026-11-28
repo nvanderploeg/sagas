@@ -114,6 +114,16 @@ A Scroll's address within its Realm: its ancestors' Slugs and its own, joined by
 **Backlink**:
 A Scroll that names a Scroll by Scroll link, or a Labour by its key, listed on the page it names. Unlike Mentions, people see Backlinks.
 
+**Attachment**:
+A file or a URL owned by one Labour or one Scroll. A file Attachment's bytes live in the Storage driver under its Storage key; a URL Attachment holds only the address and an optional title.
+_Avoid_: not to be confused with Reference (agent layer) or Link
+
+**Storage driver**:
+The pluggable backend that holds Attachment bytes: local disk or an object store.
+
+**Storage key**:
+The opaque name a file Attachment's bytes have in the Storage driver. It is unique, and is queued for deletion when the Attachment goes.
+
 **Agent layer**:
 What sagas holds for agents rather than people: Attributes, Appraisals, Links, Mentions, Skills, Sentiment, Affinity, Surveys and Outcomes. Any member of a Realm may change its part of it, whoever set it; each value keeps who set it, through which API token, and when. The contract is the `product/agent-layer` Scroll.
 
