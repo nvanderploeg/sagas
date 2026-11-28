@@ -13,11 +13,17 @@ services:
       ADDRESS_HEADER: x-forwarded-for
       XFF_DEPTH: '1'
       SAGAS_IMPORT_MAX_BYTES: ${SAGAS_IMPORT_MAX_BYTES:-209715200}
+      SAGAS_STORAGE_DIR: ${SAGAS_STORAGE_DIR:-/data/files}
+      SAGAS_STORAGE_PREFIX: ${SAGAS_STORAGE_PREFIX:-}
+      SAGAS_STORAGE_MAX_BYTES: ${SAGAS_STORAGE_MAX_BYTES:-26214400}
+      SAGAS_STORAGE_SECRET: ${SAGAS_STORAGE_SECRET:-}
+      BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-27262976}
       ADMIN_EMAILS: ${ADMIN_EMAILS:?set ADMIN_EMAILS in .env}
       FIREBASE_WEB_API_KEY: ${FIREBASE_WEB_API_KEY:?set FIREBASE_WEB_API_KEY in .env}
       AUTH_COOKIE_DOMAIN: ${AUTH_COOKIE_DOMAIN:-}
       FIREBASE_SERVICE_ACCOUNT_FILE: /run/secrets/firebase-service-account.json
     volumes:
+      - files:/data/files
       - ${FIREBASE_SERVICE_ACCOUNT_HOST_PATH:?set FIREBASE_SERVICE_ACCOUNT_HOST_PATH in .env}:/run/secrets/firebase-service-account.json:ro
     read_only: true
     tmpfs:
@@ -33,3 +39,6 @@ services:
       options:
         max-size: 10m
         max-file: '3'
+
+volumes:
+  files:

@@ -61,6 +61,8 @@ const TYPES: { [K in EventType]: true } = {
 	'labour.commented': true,
 	'labour.comment_edited': true,
 	'labour.comment_deleted': true,
+	'attachment.added': true,
+	'attachment.removed': true,
 	'quest.created': true,
 	'quest.updated': true,
 	'quest.deleted': true,

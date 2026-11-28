@@ -9,7 +9,7 @@ test.describe('recurrences', () => {
 		const title = `Review chatbot errors ${Date.now().toString(36)}`;
 
 		await page.goto(`/r/${p.key}/recurrences`);
-		await page.getByLabel('Title').first().fill(title);
+		await page.getByLabel('Title', { exact: true }).first().fill(title);
 		await page.getByLabel('Starts on').first().fill('2026-01-01');
 		await page.getByRole('button', { name: 'Create Recurrence' }).click();
 
@@ -24,7 +24,7 @@ test.describe('recurrences', () => {
 		const title = `Pausable ${Date.now().toString(36)}`;
 
 		await page.goto(`/r/${p.key}/recurrences`);
-		await page.getByLabel('Title').first().fill(title);
+		await page.getByLabel('Title', { exact: true }).first().fill(title);
 		await page.getByLabel('Starts on').first().fill('2027-01-01');
 		await page.getByRole('button', { name: 'Create Recurrence' }).click();
 

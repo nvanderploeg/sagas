@@ -1,6 +1,6 @@
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { Db, Handle } from '../db/client.ts';
-import { eventCounter, eventRealms, events, labours, users } from '../db/schema.ts';
+import { eventCounter, eventRealms, events, labours, scrolls, users } from '../db/schema.ts';
 import { publish } from '../events/bus.ts';
 import type { EventActor, EventSpec, SagasEvent } from '../events/types.ts';
 import { transact } from '#lib/server/db/tx.ts';
@@ -92,6 +92,9 @@ async function touchedRealms(tx: Handle, spec: EventSpec): Promise<number[]> {
 			return labourRealms(tx, [spec.data.comment.labourId]);
 		case 'labour.comment_deleted':
 			return labourRealms(tx, [spec.data.labourId]);
+		case 'attachment.added':
+		case 'attachment.removed':
+			return attachmentRealms(tx, spec.data.attachment);
 		case 'quest.labours_added':
 		case 'quest.labours_removed':
 			return labourRealms(tx, spec.data.labourIds);
@@ -105,6 +108,19 @@ async function touchedRealms(tx: Handle, spec: EventSpec): Promise<number[]> {
 		case 'scroll.moved':
 			return [spec.data.scroll.realmId];
 	}
+}
+
+async function attachmentRealms(
+	tx: Handle,
+	attachment: { labourId: number | null; scrollId: number | null }
+): Promise<number[]> {
+	if (attachment.labourId !== null) return labourRealms(tx, [attachment.labourId]);
+	return (
+		await tx
+			.select({ realmId: scrolls.realmId })
+			.from(scrolls)
+			.where(eq(scrolls.id, attachment.scrollId!))
+	).map((row) => row.realmId);
 }
 
 async function labourRealms(tx: Handle, ids: number[]): Promise<number[]> {

@@ -1,4 +1,4 @@
-import { expect, holdAction, holdLoads, live, recordText, test } from './fixtures/ui.ts';
+import { expect, holdAction, holdLoads, live, recordText, signIn, test } from './fixtures/ui.ts';
 
 test.describe('labour page', () => {
 	test('a long line in a code block scrolls inside the page', async ({ page, ui }) => {
@@ -17,6 +17,50 @@ test.describe('labour page', () => {
 		expect(widths.page).toBeLessThanOrEqual(widths.view);
 	});
 
+	test('adds a child from the page and cancels without creating one', async ({ page, ui }) => {
+		const p = await ui.realm();
+		const t = await ui.labour(p.id, { title: 'Parent work' });
+		await page.goto(`/l/${t.key}`);
+		await live(page);
+
+		await page.getByRole('button', { name: 'Add child' }).click();
+		await page.getByLabel('Child title').fill('Abandoned');
+		await page.getByLabel('Child title').press('Escape');
+		await expect(page.getByLabel('Child title')).toHaveCount(0);
+		await expect(page.getByTestId('children')).toHaveCount(0);
+
+		await page.getByRole('button', { name: 'Add child' }).click();
+		await page.getByLabel('Child title').fill('   ');
+		await page.getByRole('button', { name: 'Create child' }).click();
+		await expect(page.getByRole('alert')).toBeVisible();
+		await expect(page.getByLabel('Child title')).toHaveValue('   ');
+		await expect(page.getByTestId('children')).toHaveCount(0);
+		await page.getByLabel('Child title').press('Escape');
+		await page.getByRole('button', { name: 'Add child' }).click();
+		await expect(page.getByLabel('Child title')).toHaveValue('');
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await page.getByLabel('Child title').fill('First child');
+		await page.getByRole('button', { name: 'Create child' }).click();
+		await expect(page.getByTestId('children')).toContainText('First child');
+		await expect(page.getByLabel('Child title')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Add child' })).toBeVisible();
+	});
+
+	test('a viewer is not offered Add child', async ({ browser, ui }) => {
+		const p = await ui.realm();
+		const t = await ui.labour(p.id, { title: 'Read only' });
+		const name = `vic${Date.now()}`;
+		const email = `${name}@e2e.test`;
+		const viewer = await ui.human(name, 'Vic Viewer', email);
+		await ui.join(p.id, viewer.id, 'viewer');
+		const { context, page } = await signIn(browser, email);
+		await page.goto(`/l/${t.key}`);
+		await live(page);
+		await expect(page.getByRole('heading', { name: 'Children' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Add child' })).toHaveCount(0);
+		await context.close();
+	});
+
 	test('edits the title and the Markdown description, rendered without raw HTML', async ({
 		page,
 		ui
@@ -27,7 +71,7 @@ test.describe('labour page', () => {
 		await live(page);
 
 		await page.getByRole('button', { name: 'Edit title' }).click();
-		await page.getByLabel('Title').fill('Final title');
+		await page.getByLabel('Title', { exact: true }).fill('Final title');
 		await page.getByRole('button', { name: 'Save title' }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Final title');
 
@@ -223,7 +267,7 @@ test.describe('labour page', () => {
 		await page.getByRole('button', { name: 'Edit description' }).click();
 		await page.getByLabel('Description (Markdown)').fill('PARENT DRAFT');
 		await page.getByRole('button', { name: 'Edit title' }).click();
-		await page.getByLabel('Title').fill('Parent title draft');
+		await page.getByLabel('Title', { exact: true }).fill('Parent title draft');
 		await page.getByText('Move to another Realm').click();
 		await page.getByLabel('Target Realm').selectOption({ value: String(elsewhere.id) });
 
@@ -235,7 +279,7 @@ test.describe('labour page', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Open child');
 		await expect(page.getByTestId('markdown')).toHaveText('Child text');
 		await expect(page.getByLabel('Description (Markdown)')).toHaveCount(0);
-		await expect(page.getByLabel('Title')).toHaveCount(0);
+		await expect(page.getByLabel('Title', { exact: true })).toHaveCount(0);
 		await expect(page.getByLabel('Target State')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: `Move to ${elsewhere.key}` })).toHaveCount(0);
 		expect(await ui.readLabour(child.id)).toMatchObject({
@@ -350,11 +394,11 @@ test.describe('labour page', () => {
 		const editTitle = page.getByRole('button', { name: 'Edit title' });
 		await editTitle.focus();
 		await page.keyboard.press('Enter');
-		await expect(page.getByLabel('Title')).toBeFocused();
+		await expect(page.getByLabel('Title', { exact: true })).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(editTitle).toBeFocused();
 		await page.keyboard.press('Enter');
-		await page.getByLabel('Title').fill('Focus kept');
+		await page.getByLabel('Title', { exact: true }).fill('Focus kept');
 		await page.keyboard.press('Enter');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Focus kept');
 		await expect(editTitle).toBeFocused();

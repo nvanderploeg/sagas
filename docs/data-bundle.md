@@ -9,9 +9,10 @@ use it; an API token is refused. Export is `POST /admin/export`. Import is `POST
 ```
 manifest.json
 db.ndjson        every table, one transaction snapshot
+files/<key>      format 3 only: one per confirmed file Attachment
 ```
 
-`manifest.json`: `format` (2), `service` (`sagas`), `appVersion`, `createdAt`, `schema` (`level`:
+`manifest.json`: `format` (2, or 3 with files), `service` (`sagas`), `appVersion`, `createdAt`, `schema` (`level`:
 migrations in the build that wrote it, `latest`: the newest migration's journal time) and `files`
 (`path`, `size`, `sha256` for every other entry). The archive is zip64 and streamed, with the manifest
 last.
@@ -20,7 +21,8 @@ last.
 `{"table": "...", "columns": [...]}` and then one JSON array per row, values in column order. `json`
 and `jsonb` values are their text, `bytea` values are base64, `bigint` epoch milliseconds are
 numbers. The derived tables `labour_text` and `scroll_text` are not carried: import rebuilds them.
-Nothing else lives outside the database; the server keeps no files that a Bundle would need.
+File Attachments keep their bytes in the storage driver, outside the database; only a format 3
+Bundle carries them (below).
 
 Export reads every table inside one `REPEATABLE READ READ ONLY` transaction and streams it through
 a cursor, so the Bundle is consistent however long it takes and holds no table in memory.
@@ -51,7 +53,37 @@ commit. The server then closes every open Event Stream; clients reconnect and re
 Sessions, API tokens and OAuth Connections are part of the Bundle, so everyone is signed in or out as
 the Bundle says. Webhook secrets stay encrypted: the target host needs the same `WEBHOOK_KEY`.
 
+After the commit `storage_deletions` holds: this instance's undrained outbox, every storage key the
+replaced `attachments` rows named, and the Bundle's own outbox, minus every key a row of the new
+`attachments` names. This holds for every format; the sweeper deletes those objects.
+
 Nothing is kept of the data an import replaces. Export first if you may want it back.
+
+## Bundles with files (format 3)
+
+Export offers "Include attachment files". Without it the Bundle is format 2, exactly as above. With
+it the Bundle is format 3: after `db.ndjson`, one `files/<storage key>` entry per Attachment with
+`kind = 'file'` and `status = 'confirmed'`, read in the same snapshot, each listed in the manifest
+with its size and sha256. Pending Attachments and url Attachments carry no bytes. A confirmed
+Attachment whose object the driver cannot find is left out: it reads as missing bytes on the target.
+Export with files answers 503 when file storage is unavailable.
+
+`GET /admin/stats` returns `exportEstimate` (`rowsBytes`, `files`, `fileBytes`). `/admin` shows the
+size with and without files, and warns when the Bundle with files would be larger than
+`SAGAS_IMPORT_MAX_BYTES`: a server with the same cap cannot import it, because the whole upload,
+files included, sits in the temp directory.
+
+Import of format 3 differs from format 2 in the check and in the order:
+
+- Every entry other than `db.ndjson` must be `files/<key>` with a valid storage key, or the import is
+  refused (422) before anything is written. The unpacked total, files included, must fit four times
+  the upload cap. Format 3 answers 503 when file storage is unavailable.
+- After `db.ndjson` passes its checksum, each file is streamed from the zip into the active storage
+  driver under its own key, size and sha256 checked, and only then does the row transaction run. A file
+  that fails (checksum, size, a driver refusal such as `SAGAS_STORAGE_MAX_BYTES`) answers 422 and changes
+  no row; the keys already stored that no current row names go to `storage_deletions`.
+- A file no row names is stored and then enqueued for deletion; a row whose file the Bundle lacks
+  reads as missing bytes.
 
 ## Legacy bundles (format 1)
 
@@ -66,11 +98,14 @@ quick_check`, and read read-only by `apps/web/src/lib/server/admin/legacy.ts`, t
   refuses the import. Ids, Labour keys, Aliases and Paths are kept.
 - SQLite `0`/`1` become booleans, JSON text becomes `json`/`jsonb`, blobs become `bytea`.
 - `events.seq` continues from the old `sqlite_sequence` value.
-- `attachments/*` files are not imported: no code in either build stores attachments, so there is
-  nothing to attach them to. The result reports how many were ignored.
+- `attachments/*` files are not imported: the SQLite build's attachment files have no counterpart in
+  the Attachment model. The result reports how many were ignored.
 
 ## Limits
 
+- A format 3 Bundle's files are read from the uploaded zip in place and never unpacked to the temp
+  directory, but the upload itself sits there, so a Bundle with files needs tmpfs room up to
+  `SAGAS_IMPORT_MAX_BYTES`.
 - The unpacked database must fit in the temp directory while it is read (legacy) or streamed
   (format 2 reads the zip in place). The container's `/tmp` is a tmpfs sized in `deploy/compose.yaml`.
 - Run one app replica: the import lock only freezes this process's view of the Event Stream, the

@@ -338,7 +338,7 @@ describe('refusals', () => {
 	});
 
 	it('refuses a manifest from a newer format and one from another service', async () => {
-		await refused(await bundleOf('f.zip', lines(), { format: 3 }), /format 3/);
+		await refused(await bundleOf('f.zip', lines(), { format: 4 }), /format 4/);
 		await refused(await bundleOf('s.zip', lines(), { service: 'chronicle' }), /made by chronicle/);
 	});
 

@@ -12,6 +12,7 @@ import {
 	type CallToolResult
 } from '@modelcontextprotocol/sdk/types.js';
 import { createClient, type Warn } from '@sagas/client';
+import { ATTACH_FILE, attachFile, attachFileTool, BEGIN_UPLOAD } from './attach.ts';
 import { createPoller, loadState, type Kind } from './poller.ts';
 import { resourcesOf, servedTools, type State } from './view.ts';
 
@@ -125,16 +126,23 @@ export async function createHelper(options: HelperOptions): Promise<Helper> {
 				if (!state.tools) await poller.refreshTools();
 				else if (pollMs <= 0) poller.enqueue('tools');
 				poller.markToolsSeen();
-				return { tools: servedTools(state) };
+				const tools = servedTools(state);
+				return {
+					tools: tools.some((tool) => tool.name === BEGIN_UPLOAD)
+						? [...tools, attachFileTool]
+						: tools
+				};
 			})()
 		)
 	);
 
 	server.setRequestHandler(CallToolRequestSchema, (request) =>
 		track(
-			calls
-				.callTool(request.params.name, request.params.arguments ?? {})
-				.then((result) => (result.ok ? result.value : failure(result.warning)))
+			request.params.name === ATTACH_FILE
+				? attachFile(calls, url, request.params.arguments ?? {})
+				: calls
+						.callTool(request.params.name, request.params.arguments ?? {})
+						.then((result) => (result.ok ? result.value : failure(result.warning)))
 		)
 	);
 

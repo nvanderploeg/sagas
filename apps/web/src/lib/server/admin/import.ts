@@ -10,15 +10,20 @@ import type { Db, Handle } from '#lib/server/db/client.ts';
 import { WRITER_LOCK } from '#lib/server/db/tx.ts';
 import { rebuildLabourText } from '#lib/server/agent/derived.ts';
 import { endEventStreams } from '#lib/server/events/stream.ts';
+import { StorageError, type StorageDriver } from '#lib/server/storage/driver.ts';
+import { parseKey } from '#lib/server/storage/keys.ts';
 import {
 	BundleError,
 	buildSchema,
 	DATABASE_NAME,
+	FILES_DIR,
+	FILES_FORMAT,
 	FORMAT,
 	LEGACY_DATABASE_NAME,
 	LEGACY_FORMAT,
 	LEGACY_LEVEL,
 	MANIFEST_NAME,
+	MAX_ENTRIES,
 	MAX_MANIFEST_BYTES,
 	parseManifest,
 	SERVICE,
@@ -40,6 +45,8 @@ export class BusyError extends Error {}
 export type ImportOptions = {
 	// Largest the Bundle may unpack to.
 	maxExpandedBytes: number;
+	// Where a format 3 Bundle's files go; null means none can be accepted.
+	storage?: StorageDriver | null;
 };
 
 export type ImportResult = {
@@ -48,6 +55,7 @@ export type ImportResult = {
 	createdAt: string;
 	rows: Record<string, number>;
 	ignoredFiles: number;
+	files: number;
 };
 
 type Rows = Record<string, number>;
@@ -129,13 +137,19 @@ function checkSchema(manifest: Manifest, legacy: boolean): void {
 	}
 }
 
-function summary(manifest: Manifest, rows: Rows, ignoredFiles: number): ImportResult {
+function summary(
+	manifest: Manifest,
+	rows: Rows,
+	ignoredFiles: number,
+	files: number
+): ImportResult {
 	return {
 		format: manifest.format,
 		appVersion: manifest.appVersion,
 		createdAt: manifest.createdAt,
 		rows,
-		ignoredFiles
+		ignoredFiles,
+		files
 	};
 }
 
@@ -146,7 +160,10 @@ async function run(
 	options: ImportOptions
 ): Promise<ImportResult> {
 	const byName = new Map<string, ZipFileEntry>();
-	for (const entry of await readDirectory(zipFile)) {
+	for (const entry of await readDirectory(zipFile, {
+		maxEntries: MAX_ENTRIES + 2,
+		maxDirectoryBytes: 64 * 1024 * 1024
+	})) {
 		if (entry.name.endsWith('/') && entry.size === 0) continue;
 		if (byName.has(entry.name)) throw new BundleError(`The bundle repeats ${entry.name}`);
 		byName.set(entry.name, entry);
@@ -156,7 +173,8 @@ async function run(
 	const manifest = parseManifest(await readText(zipFile, manifestEntry, MAX_MANIFEST_BYTES));
 
 	const legacy = manifest.format === LEGACY_FORMAT;
-	if (!legacy && manifest.format !== FORMAT) {
+	const embedded = manifest.format === FILES_FORMAT;
+	if (!legacy && !embedded && manifest.format !== FORMAT) {
 		throw new BundleError(`The bundle has format ${manifest.format}, which this build cannot read`);
 	}
 	if (!legacy && manifest.service !== SERVICE) {
@@ -184,8 +202,24 @@ async function run(
 		if (entry.size !== file.size) throw new BundleError(`${file.path} differs from its manifest`);
 		total += file.size;
 	}
-	if (!legacy && listed.size !== 1) {
+	if (!legacy && !embedded && listed.size !== 1) {
 		throw new BundleError(`A bundle holds ${DATABASE_NAME} and nothing else`);
+	}
+	const fileEntries: { key: string; entry: ZipFileEntry; size: number; sha256: string }[] = [];
+	if (embedded) {
+		for (const file of listed.values()) {
+			if (file.path === main) continue;
+			const key = file.path.startsWith(FILES_DIR) ? file.path.slice(FILES_DIR.length) : '';
+			if (!parseKey(key)) {
+				throw new BundleError(`${file.path} is neither ${DATABASE_NAME} nor a stored file`);
+			}
+			fileEntries.push({
+				key,
+				entry: byName.get(file.path)!,
+				size: file.size,
+				sha256: file.sha256
+			});
+		}
 	}
 	if (total > options.maxExpandedBytes) {
 		throw new BundleError('The bundle unpacks to more than the import limit allows');
@@ -193,16 +227,93 @@ async function run(
 
 	const dbEntry = byName.get(main)!;
 	const expected = listed.get(main)!.sha256;
-	const ignoredFiles = listed.size - 1;
+	const ignoredFiles = embedded ? 0 : listed.size - 1;
 	if (legacy) return importLegacy(db, zipFile, dbEntry, expected, scratch, manifest, ignoredFiles);
 
+	let storage: StorageDriver | null = null;
+	if (embedded) {
+		storage = options.storage ?? null;
+		if (!storage) throw new StorageError(503, 'File storage is not available');
+	}
 	await verify(zipFile, dbEntry, expected);
-	const rows = await load(db, false, async (insert) => {
-		await replay(zipFile, dbEntry, insert);
-		return { eventSeq: null };
-	});
+	const put = new Set<string>();
+	const unqueued = new Set<string>();
+	let rows: Rows;
+	try {
+		if (storage) {
+			// The sweeper must not drain a key whose object this import is about to write.
+			const taken = await db.$client.query<{ key: string }>(
+				'DELETE FROM sagas_storage_deletions WHERE key = ANY($1::text[]) RETURNING key',
+				[fileEntries.map((file) => file.key)]
+			);
+			for (const { key } of taken.rows) unqueued.add(key);
+			for (const file of fileEntries) await storeFile(zipFile, storage, file, put);
+		}
+		rows = await load(
+			db,
+			false,
+			async (insert) => {
+				await replay(zipFile, dbEntry, insert);
+				return { eventSeq: null };
+			},
+			put
+		);
+	} catch (error) {
+		await enqueueOrphans(db, new Set([...put, ...unqueued]));
+		throw error;
+	}
 	endEventStreams();
-	return summary(manifest, rows, ignoredFiles);
+	return summary(manifest, rows, ignoredFiles, put.size);
+}
+
+async function storeFile(
+	zipFile: string,
+	storage: StorageDriver,
+	file: { key: string; entry: ZipFileEntry; size: number; sha256: string },
+	put: Set<string>
+): Promise<void> {
+	const pass = new PassThrough();
+	const piped = pipeEntry(zipFile, file.entry, pass);
+	const stored = storage.put(file.key, pass, { size: file.size, sha256: file.sha256 });
+	piped.catch(() => {});
+	stored.catch(() => {});
+	let digest: string;
+	try {
+		[digest] = await Promise.all([piped, stored]);
+	} catch {
+		pass.destroy();
+		const [read, write] = await Promise.allSettled([piped, stored]);
+		if (write.status === 'fulfilled') put.add(file.key);
+		if (read.status === 'rejected' && read.reason instanceof ZipError) throw read.reason;
+		if (write.status === 'rejected') throw storageFault(file.entry.name, write.reason);
+		throw (read as PromiseRejectedResult).reason;
+	}
+	put.add(file.key);
+	if (digest !== file.sha256) throw new BundleError(`${file.entry.name} fails its checksum`);
+}
+
+function storageFault(name: string, error: unknown): unknown {
+	if (error instanceof StorageError && [400, 413, 422].includes(error.status)) {
+		return new BundleError(`${name} was refused by storage: ${error.message}`);
+	}
+	return error;
+}
+
+// Best effort: the import already failed, so a failing outbox write must not mask the cause.
+async function enqueueOrphans(db: Db, put: Set<string>): Promise<void> {
+	if (put.size === 0) return;
+	try {
+		await db.$client.query(
+			`INSERT INTO sagas_storage_deletions (key, enqueued_at)
+			 SELECT k, (extract(epoch from clock_timestamp()) * 1000)::bigint
+			 FROM unnest($1::text[]) AS k
+			 WHERE NOT EXISTS (SELECT 1 FROM sagas_attachments WHERE storage_key = k)
+			 ON CONFLICT (key) DO NOTHING`,
+			[[...put]]
+		);
+	} catch {
+		return;
+	}
 }
 
 async function importLegacy(
@@ -232,7 +343,7 @@ async function importLegacy(
 			return { eventSeq: source.eventSeq };
 		});
 		endEventStreams();
-		return summary(manifest, rows, ignoredFiles);
+		return summary(manifest, rows, ignoredFiles, 0);
 	} finally {
 		source.close();
 	}
@@ -309,7 +420,8 @@ function convert(table: BundleTable, name: string, legacy: boolean): (value: unk
 async function load(
 	db: Db,
 	legacy: boolean,
-	fill: (insert: Insert) => Promise<Loaded>
+	fill: (insert: Insert) => Promise<Loaded>,
+	put: ReadonlySet<string> = new Set()
 ): Promise<Rows> {
 	const client = await db.$client.connect();
 	const counts: Rows = {};
@@ -321,6 +433,13 @@ async function load(
 		await client.query('SET CONSTRAINTS ALL DEFERRED');
 		const live = await client.query<{ last: number }>('SELECT last FROM sagas_event_counter');
 		const liveSeq = live.rows[0]?.last ?? 0;
+		await client.query(
+			`CREATE TEMP TABLE sagas_import_old_keys ON COMMIT DROP AS
+			 SELECT storage_key AS key FROM sagas_attachments WHERE storage_key IS NOT NULL`
+		);
+		await client.query(
+			'CREATE TEMP TABLE sagas_import_outbox ON COMMIT DROP AS SELECT * FROM sagas_storage_deletions'
+		);
 		const everything = [...BUNDLE_TABLES.map((entry) => entry.name), ...DERIVED_TABLES];
 		await client.query(`TRUNCATE ${everything.map(tableSql).join(', ')}`);
 
@@ -372,6 +491,7 @@ async function load(
 		};
 
 		const { eventSeq } = await fill(insert);
+		await settleOutbox(client, put);
 		await rebuildDerived(client);
 		await resetSequences(client, Math.max(eventSeq ?? 0, liveSeq));
 		await client.query('COMMIT');
@@ -383,6 +503,26 @@ async function load(
 		client.release(clean ? undefined : true);
 	}
 	return counts;
+}
+
+// TRUNCATE fires no delete trigger, so the keys the replaced rows named reach the outbox here.
+async function settleOutbox(client: pg.PoolClient, put: ReadonlySet<string>): Promise<void> {
+	const named = 'SELECT storage_key FROM sagas_attachments WHERE storage_key IS NOT NULL';
+	await client.query(`DELETE FROM sagas_storage_deletions WHERE key IN (${named})`);
+	await client.query(
+		`INSERT INTO sagas_storage_deletions (key, enqueued_at, attempts, last_error)
+		 SELECT key, enqueued_at, attempts, last_error FROM sagas_import_outbox
+		 WHERE key NOT IN (${named})
+		 ON CONFLICT (key) DO NOTHING`
+	);
+	await client.query(
+		`INSERT INTO sagas_storage_deletions (key, enqueued_at)
+		 SELECT DISTINCT key, (extract(epoch from clock_timestamp()) * 1000)::bigint
+		 FROM (SELECT key FROM sagas_import_old_keys UNION SELECT unnest($1::text[])) AS gone
+		 WHERE key NOT IN (${named})
+		 ON CONFLICT (key) DO NOTHING`,
+		[[...put]]
+	);
 }
 
 async function rebuildDerived(client: pg.PoolClient): Promise<void> {

@@ -31,6 +31,7 @@ RUN arch="$(node -p process.arch)" \
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
 	PORT=3000 \
+	BODY_SIZE_LIMIT=27262976 \
 	EMBEDDING_MODEL_DIR=/app/models
 WORKDIR /app
 COPY --from=build /deploy/package.json ./
@@ -38,6 +39,8 @@ COPY --from=build /deploy/node_modules ./node_modules
 COPY --from=build /models ./models
 COPY --from=build /app/apps/web/build ./build
 COPY --from=build /app/apps/web/server ./server
+RUN mkdir -p /data/files && chown 1000:1000 /data/files
+VOLUME /data/files
 USER 1000:1000
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

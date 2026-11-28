@@ -1,4 +1,4 @@
-export type DomainErrorCode = 'invalid' | 'not_found' | 'conflict' | 'forbidden';
+export type DomainErrorCode = 'invalid' | 'not_found' | 'conflict' | 'forbidden' | 'unavailable';
 
 export class DomainError extends Error {
 	readonly code: DomainErrorCode;

@@ -5,12 +5,14 @@
 	import { resolve } from '$app/paths';
 	import { page as currentPage } from '$app/state';
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
+	import AttachmentPanel from '#lib/components/AttachmentPanel.svelte';
 	import ScrollBody from '#lib/components/scroll/ScrollBody.svelte';
 	import ScrollList from '#lib/components/scroll/ScrollList.svelte';
 	import ScrollTree from '#lib/components/scroll/ScrollTree.svelte';
 	import type { Placement } from '#lib/server/domain/rank.ts';
 	import type { readScrollPage } from '#lib/server/ui/scroll-reads.ts';
 	import { applyToScrollView, movedTo } from '#lib/live/scrolls.ts';
+	import type { AttachmentJson } from '#lib/live/attachments.ts';
 	import type { Json } from '#lib/live/types.ts';
 	import { LiveView } from '#lib/live/view.svelte.ts';
 	import { act } from '#lib/ui/act.ts';
@@ -21,7 +23,8 @@
 	type View = Json<Awaited<ReturnType<typeof readScrollPage>>>;
 	type Child = View['children'][number];
 
-	let { page, seq }: { page: View; seq: number } = $props();
+	let { page, seq, attachments }: { page: View; seq: number; attachments: AttachmentJson[] } =
+		$props();
 
 	const hrefOf = (key: string, path: string | null) =>
 		path === null ? resolve('/r/[key]/s', { key }) : resolve('/r/[key]/s/[...path]', { key, path });
@@ -428,6 +431,13 @@
 					</ul>
 				</section>
 			{/if}
+
+			<AttachmentPanel
+				{attachments}
+				{seq}
+				owner={{ scrollId: view.scroll.id }}
+				canEdit={view.canEdit}
+			/>
 		</article>
 	</main>
 {/if}

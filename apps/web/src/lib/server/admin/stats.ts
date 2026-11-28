@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Db } from '#lib/server/db/client.ts';
 import { migrationTags } from '#lib/server/db/migrations.ts';
+import { exportEstimate, type ExportEstimate } from './export.ts';
 import { buildSchema } from './manifest.ts';
 import { BUNDLE_TABLES, DERIVED_TABLES, tableSql } from './tables.ts';
 
@@ -10,6 +11,7 @@ export type AdminStats = {
 	tables: { name: string; rows: number }[];
 	migrations: { tag: string; date: string }[];
 	buildMigrations: number;
+	exportEstimate: ExportEstimate;
 };
 
 export async function adminStats(db: Db): Promise<AdminStats> {
@@ -38,6 +40,7 @@ export async function adminStats(db: Db): Promise<AdminStats> {
 			tag: tags.get(row.created_at) ?? String(row.created_at),
 			date: new Date(row.created_at).toISOString().slice(0, 10)
 		})),
-		buildMigrations: buildSchema().level
+		buildMigrations: buildSchema().level,
+		exportEstimate: await exportEstimate(db)
 	};
 }

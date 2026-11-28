@@ -112,3 +112,57 @@ export const importMaxBytes = positiveInteger(
 	process.env.SAGAS_IMPORT_MAX_BYTES,
 	200 * MIB
 );
+
+export type StorageConfig = {
+	driver: 'local';
+	dir: string;
+	prefix: string;
+	maxBytes: number;
+	secret: Buffer | undefined;
+};
+
+export function parseStorageConfig(env: Record<string, string | undefined>): StorageConfig {
+	const driver = env.SAGAS_STORAGE_DRIVER?.trim() ?? '';
+	if (driver !== '' && driver !== 'local') {
+		throw new Error(`SAGAS_STORAGE_DRIVER must be "local", got "${driver}"`);
+	}
+	const prefix = env.SAGAS_STORAGE_PREFIX ?? '';
+	if (prefix !== '' && !/^[A-Za-z0-9_-]+\/?$/.test(prefix)) {
+		throw new Error(
+			`SAGAS_STORAGE_PREFIX must match [A-Za-z0-9_-]+ with an optional "/", got "${prefix}"`
+		);
+	}
+	const secret = env.SAGAS_STORAGE_SECRET;
+	if (secret && secret.length < 32) {
+		throw new Error('SAGAS_STORAGE_SECRET must be at least 32 characters');
+	}
+	return {
+		driver: 'local',
+		dir: resolve(env.SAGAS_STORAGE_DIR?.trim() || '/data/files'),
+		prefix,
+		maxBytes: positiveInteger('SAGAS_STORAGE_MAX_BYTES', env.SAGAS_STORAGE_MAX_BYTES, 25 * MIB),
+		secret: secret ? Buffer.from(secret, 'utf8') : undefined
+	};
+}
+
+export const storageConfig = parseStorageConfig(process.env);
+
+const BODY_LIMIT_UNITS: Record<string, number> = { '': 1, K: 1024, M: MIB, G: 1024 * MIB };
+
+// adapter-node refuses a request body over BODY_SIZE_LIMIT; a file at the cap needs headroom.
+export function checkBodySizeLimit(maxBytes: number, raw: string | undefined): void {
+	const text = raw?.trim() || '512K';
+	let limit = Infinity;
+	if (text !== 'Infinity') {
+		const match = /^(\d+)([KMGkmg]?)$/.exec(text);
+		if (!match) {
+			throw new Error(`BODY_SIZE_LIMIT must be bytes, K, M, G or Infinity, got "${text}"`);
+		}
+		limit = Number(match[1]) * BODY_LIMIT_UNITS[match[2].toUpperCase()];
+	}
+	if (maxBytes > limit - MIB) {
+		throw new Error(
+			`SAGAS_STORAGE_MAX_BYTES (${maxBytes}) must be at least 1 MiB below BODY_SIZE_LIMIT (${text})`
+		);
+	}
+}

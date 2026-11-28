@@ -12,6 +12,13 @@ import {
 } from './fixtures/mcp.ts';
 
 const TOOLS = [
+	'add_attachment',
+	'begin_upload',
+	'confirm_upload',
+	'list_attachments',
+	'read_attachment',
+	'remove_attachment',
+	'storage_info',
 	'resolve',
 	'list_labours',
 	'get_labour',
@@ -503,7 +510,7 @@ test.describe('MCP at /mcp', () => {
 	});
 
 	test('answers a body over BODY_SIZE_LIMIT with 413, sized or chunked', async ({ apiToken }) => {
-		const big = JSON.stringify({ ...ping(1), params: { pad: 'x'.repeat(600 * 1024) } });
+		const big = JSON.stringify({ ...ping(1), params: { pad: 'x'.repeat(27 * 1024 * 1024) } });
 		const chunks = new ReadableStream<Uint8Array>({
 			start(controller) {
 				controller.enqueue(new TextEncoder().encode(big));

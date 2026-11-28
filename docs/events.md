@@ -85,6 +85,7 @@ Views, with dates as ISO strings:
 - **RealmView**: `{ id, name, key, initialStateId, states }`. Each State carries its `substates`. Both are in position order.
 - **LabourView**: the Labour's fields, plus `key`, its current Labour key, and `closed`, which is true when its State is Closed.
 - **CommentView**: the Comment's fields: `{ id, labourId, authorId, body, createdAt, updatedAt }`, `updatedAt` null until edited.
+- **AttachmentView**: `{ id, kind, labourId, scrollId, createdById, via, createdAt, filename, mime, size, sha256, sha256Verified, url, title }`. A file has `filename`, `mime`, `size` and `sha256`; a URL has `url` and `title`; the other of the two sets is null. It never carries the Storage key.
 - **ScrollView**: the Scroll's fields, body included; see `docs/scrolls.md`.
 - **QuestView**: the Quest's fields, plus `labours`, its members as LabourViews in Quest order, and `progress: { closed, total }`.
 
@@ -109,6 +110,8 @@ Views, with dates as ISO strings:
 | `labour.commented`       | `{ comment }`                                      | A Comment is added to a Labour.                                     |
 | `labour.comment_edited`  | `{ comment }`                                      | A Comment's body changes.                                           |
 | `labour.comment_deleted` | `{ id, labourId }`                                 | A Comment is deleted.                                               |
+| `attachment.added`       | `{ attachment }`                                   | A file Attachment is confirmed, or a URL Attachment is added.       |
+| `attachment.removed`     | `{ attachment }`                                   | An Attachment is removed.                                           |
 | `quest.created`          | `{ quest }`                                        | A Quest is created.                                                 |
 | `quest.updated`          | `{ quest }`                                        | Its name, description or Owner changes.                             |
 | `quest.deleted`          | `{ id, realmId }`                                  | A Quest is deleted, or its Realm is.                                |

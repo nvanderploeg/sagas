@@ -2,7 +2,8 @@
 
 `compose.yaml` runs the published image `ghcr.io/nvanderploeg/sagas`, with the app
 bound to `127.0.0.1:${SAGAS_PORT:-3290}` behind a TLS reverse proxy. The app container is read-only,
-drops every capability and keeps nothing on disk; `/tmp` is a 1 GiB tmpfs that holds an upload and its
+drops every capability and writes only to the `files` volume at `/data/files` (see
+[attachments](../docs/attachments.md)); `/tmp` is a 1 GiB tmpfs that holds an upload and its
 unpacked files while an import runs.
 
 ```sh

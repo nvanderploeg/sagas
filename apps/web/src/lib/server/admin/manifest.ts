@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { loadMigrations } from '#lib/server/db/migrations.ts';
 
 export const FORMAT = 2;
+export const FILES_FORMAT = 3;
+export const FILES_DIR = 'files/';
 export const LEGACY_FORMAT = 1;
 // Migrations applied by the last SQLite build; a legacy Bundle never holds more.
 export const LEGACY_LEVEL = 25;
@@ -9,7 +11,8 @@ export const SERVICE = 'sagas';
 export const MANIFEST_NAME = 'manifest.json';
 export const DATABASE_NAME = 'db.ndjson';
 export const LEGACY_DATABASE_NAME = 'db/sagas.db';
-export const MAX_MANIFEST_BYTES = 1024 * 1024;
+export const MAX_ENTRIES = 100_000;
+export const MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
 
 export class BundleError extends Error {}
 
@@ -34,7 +37,7 @@ export const manifestSchema = z.object({
 				sha256
 			})
 		)
-		.max(1000)
+		.max(MAX_ENTRIES + 2)
 });
 
 export type Manifest = z.infer<typeof manifestSchema>;

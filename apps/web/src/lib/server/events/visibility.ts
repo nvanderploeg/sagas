@@ -1,6 +1,6 @@
 import { inArray, eq } from 'drizzle-orm';
 import type { Handle } from '../db/client.ts';
-import { labours, realms, states } from '../db/schema.ts';
+import { labours, realms, scrolls, states } from '../db/schema.ts';
 import { visibleRealmIds } from '../domain/access.ts';
 import { restrictQuest } from '../domain/quest-view.ts';
 import type { SagasEvent } from './types.ts';
@@ -16,6 +16,14 @@ async function realmOfLabour(db: Handle, id: number): Promise<number | null> {
 	return (
 		(
 			await db.select({ realmId: labours.realmId }).from(labours).where(eq(labours.id, id)).limit(1)
+		)[0]?.realmId ?? null
+	);
+}
+
+async function realmOfScroll(db: Handle, id: number): Promise<number | null> {
+	return (
+		(
+			await db.select({ realmId: scrolls.realmId }).from(scrolls).where(eq(scrolls.id, id)).limit(1)
 		)[0]?.realmId ?? null
 	);
 }
@@ -76,6 +84,15 @@ export async function eventForViewer(
 			return sees(await realmOfLabour(db, event.data.comment.labourId)) ? event : null;
 		case 'labour.comment_deleted':
 			return sees(await realmOfLabour(db, event.data.labourId)) ? event : null;
+		case 'attachment.added':
+		case 'attachment.removed': {
+			const { labourId, scrollId } = event.data.attachment;
+			return sees(
+				labourId !== null ? await realmOfLabour(db, labourId) : await realmOfScroll(db, scrollId!)
+			)
+				? event
+				: null;
+		}
 		case 'quest.created':
 		case 'quest.updated':
 		case 'quest.labour_ranked':

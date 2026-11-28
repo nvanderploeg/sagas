@@ -6,12 +6,14 @@
 	import { resolve } from '$app/paths';
 	import LabourLayer from '#lib/components/agent/LabourLayer.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import AttachmentPanel from '#lib/components/AttachmentPanel.svelte';
 	import Burst from '#lib/components/Burst.svelte';
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import LabourPicker, { type Match } from '#lib/components/LabourPicker.svelte';
 	import LabourRow from '#lib/components/LabourRow.svelte';
+	import type { AttachmentJson } from '#lib/live/attachments.ts';
 	import { applyToLabourPage, touchedLabours } from '#lib/live/apply.ts';
 	import type { LiveEvent, Labour, LabourPageView } from '#lib/live/types.ts';
 	import { LiveView } from '#lib/live/view.svelte.ts';
@@ -25,8 +27,17 @@
 		seq,
 		page: loaded,
 		me,
-		people: everyone
-	}: { seq: number; page: LabourPageView; me: Person; people: Person[] } = $props();
+		people: everyone,
+		attachments,
+		canEdit
+	}: {
+		seq: number;
+		page: LabourPageView;
+		me: Person;
+		people: Person[];
+		attachments: AttachmentJson[];
+		canEdit: boolean;
+	} = $props();
 
 	let glow = $state<{ actor: Person; n: number } | null>(null);
 	let glows = 0;
@@ -135,6 +146,50 @@
 	function closeBody() {
 		editingBody = false;
 		focusSoon(() => editBodyButton);
+	}
+
+	let addingChild = $state(false);
+	let childDraft = $state('');
+	let creatingChild = $state(false);
+	let addChildButton = $state<HTMLButtonElement | null>(null);
+	let childField = $state<HTMLInputElement | null>(null);
+
+	function openChild() {
+		childDraft = '';
+		addingChild = true;
+		focusSoon(() => childField);
+	}
+
+	function closeChild() {
+		addingChild = false;
+		childDraft = '';
+		errors.delete('createChild');
+		focusSoon(() => addChildButton);
+	}
+
+	async function createChild() {
+		const title = childDraft;
+		if (!view || creatingChild) return;
+		creatingChild = true;
+		errors.delete('createChild');
+		try {
+			const done = await act('createChild', { labourId: view.labour.id, title });
+			const child = done.child as Labour;
+			await live.mutate(
+				(v) => ({
+					...v,
+					children: v.children.some((c) => c.id === child.id)
+						? v.children.map((c) => (c.id === child.id ? child : c))
+						: [...v.children, child]
+				}),
+				async () => done as typeof done & { seq: number }
+			);
+			closeChild();
+		} catch (error) {
+			errors.set('createChild', (error as Error).message);
+		} finally {
+			creatingChild = false;
+		}
 	}
 
 	async function saveTitle() {
@@ -446,6 +501,41 @@
 							{/each}
 						</ul>
 					{/if}
+					{#if canEdit}
+						<div class="border-t border-line px-5 py-3">
+							{#if addingChild}
+								<form
+									class="flex flex-wrap gap-2"
+									onsubmit={(e) => {
+										e.preventDefault();
+										createChild();
+									}}
+								>
+									<input
+										class="field min-w-0 flex-1"
+										aria-label="Child title"
+										bind:this={childField}
+										bind:value={childDraft}
+										onkeydown={(e) => e.key === 'Escape' && closeChild()}
+									/>
+									<button class="btn btn-primary" type="submit" disabled={creatingChild}
+										>Create child</button
+									>
+									<button class="btn btn-quiet" type="button" onclick={closeChild}>Cancel</button>
+								</form>
+								{#if errors.get('createChild')}<p role="alert" class="error mt-2">
+										{errors.get('createChild')}
+									</p>{/if}
+							{:else}
+								<button
+									class="btn btn-quiet"
+									type="button"
+									bind:this={addChildButton}
+									onclick={openChild}>Add child</button
+								>
+							{/if}
+						</div>
+					{/if}
 				</section>
 
 				<section class="panel overflow-hidden" aria-labelledby="comments-heading">
@@ -532,6 +622,8 @@
 						</div>
 					</form>
 				</section>
+
+				<AttachmentPanel {attachments} {seq} owner={{ labourId: view.labour.id }} {canEdit} />
 			</div>
 
 			<aside

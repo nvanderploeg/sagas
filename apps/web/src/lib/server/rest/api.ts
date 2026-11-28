@@ -29,7 +29,8 @@ const STATUS: Record<DomainErrorCode, number> = {
 	invalid: 400,
 	not_found: 404,
 	forbidden: 403,
-	conflict: 409
+	conflict: 409,
+	unavailable: 503
 };
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });

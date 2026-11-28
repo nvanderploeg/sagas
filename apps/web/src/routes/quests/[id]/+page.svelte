@@ -115,7 +115,6 @@
 		try {
 			const done = await act('create', { title });
 			titleDraft = '';
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved just below
 			if (tab) tab.location.href = resolve('/l/[key]', { key: String(done.key) });
 		} catch (error) {
 			tab?.close();

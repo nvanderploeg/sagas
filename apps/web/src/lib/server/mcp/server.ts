@@ -8,7 +8,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import type { AuthUser } from '../auth/users.ts';
 import type { Db } from '../db/client.ts';
-import { toolRegistry } from './tool.ts';
+import { toolRegistry, type McpDeps } from './tool.ts';
 import { registerRealmTools } from './tools/realms.ts';
 import { registerQuestTools } from './tools/quests.ts';
 import { registerRecurrenceTools } from './tools/recurrences.ts';
@@ -22,6 +22,7 @@ import { registerOutcomeTools } from './tools/outcomes.ts';
 import { registerSkillTools } from './tools/skills.ts';
 import { registerMemberTools } from './tools/members.ts';
 import { registerScrollTools } from './tools/scrolls.ts';
+import { registerAttachmentTools } from './tools/attachments.ts';
 import { registerWebhookTools } from './tools/webhooks.ts';
 import { registerBoardTools } from './tools/board.ts';
 import { listUiResources, readUiResource } from './ui/resources.ts';
@@ -46,18 +47,19 @@ const INSTRUCTIONS = `sagas is a labour tracker. Vocabulary:
 - Affinity: a User's own Sentiment: what they tend to pick or skip, built from the Pulses sagas posts for their Outcomes. Read it with get_sentiment's user; the affinity feature scores Labours by it.
 - Outcome: what became of a Labour a Survey returned: picked, skipped or done. report_outcomes records it.
 - Scroll: a Markdown page in a Realm's wiki, addressed within its Realm by its Path (ops/release-process): its ancestors' Slugs and its own. Former Paths still resolve. [[path]] in a body links another Scroll; the Scrolls linking to one are its Backlinks.
+- Attachment: a file or a URL owned by one Labour or one Scroll, named by its id. Upload a file with begin_upload, a PUT of the bytes to the returned URL, then confirm_upload; add a URL with add_attachment.
 Arguments: an id is a JSON number; a string is always a key, a username or a Path. "me" names you wherever a User is asked for.
 Every tool acts as the User of your API token (see whoami).
 Telling a person about a Labour: name it by its key linked to its url, and sum it up with its brief, or one sentence of your own when it has none. Say it once, and offer the description and the rest instead of reciting them.`;
 
 // Declare `tools` and `resources` without `listChanged`: a stateless server can never send that notification.
 // `origin` is this server's public origin, which every `url` in a result starts with.
-export function createMcpServer(db: Db, actor: AuthUser, origin: string): Server {
+export function createMcpServer(db: Db, actor: AuthUser, origin: string, deps?: McpDeps): Server {
 	const server = new Server(
 		{ name: 'sagas', version: '0.1.0' },
 		{ capabilities: { tools: {}, resources: {} }, instructions: INSTRUCTIONS }
 	);
-	const registry = toolRegistry(db, actor, origin);
+	const registry = toolRegistry(db, actor, origin, deps);
 	registerLabourTools(registry.tools);
 	registerRealmTools(registry.tools);
 	registerQuestTools(registry.tools);
@@ -71,6 +73,7 @@ export function createMcpServer(db: Db, actor: AuthUser, origin: string): Server
 	registerSkillTools(registry.tools);
 	registerMemberTools(registry.tools);
 	registerScrollTools(registry.tools);
+	registerAttachmentTools(registry.tools);
 	registerWebhookTools(registry.tools);
 	registerBoardTools(registry.tools);
 	server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: registry.list() }));

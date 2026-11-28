@@ -9,8 +9,11 @@ const STATUS: Record<DomainErrorCode, number> = {
 	invalid: 400,
 	not_found: 404,
 	conflict: 409,
-	forbidden: 403
+	forbidden: 403,
+	unavailable: 503
 };
+
+export const statusOf = (code: DomainErrorCode): number => STATUS[code];
 
 export function signedIn(locals: App.Locals): AuthUser {
 	if (!locals.user) error(401, 'Sign in first');

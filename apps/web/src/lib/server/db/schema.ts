@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+	bigint,
 	boolean,
 	check,
 	doublePrecision,
@@ -606,6 +607,68 @@ export const scrollRefs = pgTable(
 		)
 	]
 );
+
+export const attachments = pgTable(
+	'sagas_attachments',
+	{
+		id: id(),
+		kind: text('kind', { enum: ['file', 'url'] }).notNull(),
+		labourId: integer('labour_id').references(() => labours.id, { onDelete: 'cascade' }),
+		scrollId: integer('scroll_id').references(() => scrolls.id, { onDelete: 'cascade' }),
+		createdById: integer('created_by_id')
+			.notNull()
+			.references(() => users.id),
+		// The API token's name when created through one.
+		via: text('via'),
+		createdAt: now(),
+		status: text('status', { enum: ['pending', 'confirmed'] }),
+		storageKey: text('storage_key').unique('sagas_attachments_storage_key_uq'),
+		filename: text('filename'),
+		mime: text('mime'),
+		size: bigint('size', { mode: 'number' }),
+		sha256: text('sha256'),
+		sha256Verified: boolean('sha256_verified').notNull().default(false),
+		expiresAt: timestamp('expires_at'),
+		url: text('url'),
+		title: text('title')
+	},
+	(t) => [
+		index('sagas_attachments_labour_idx')
+			.on(t.labourId, t.id)
+			.where(sql.raw('"labour_id" IS NOT NULL')),
+		index('sagas_attachments_scroll_idx')
+			.on(t.scrollId, t.id)
+			.where(sql.raw('"scroll_id" IS NOT NULL')),
+		check('sagas_attachments_kind', sql.raw(`"kind" IN ('file', 'url')`)),
+		check(
+			'sagas_attachments_status',
+			sql.raw(`"status" IS NULL OR "status" IN ('pending', 'confirmed')`)
+		),
+		check('sagas_attachments_one_owner', sql.raw(`("labour_id" IS NULL) <> ("scroll_id" IS NULL)`)),
+		check(
+			'sagas_attachments_kind_columns',
+			sql.raw(
+				`("kind" = 'file' AND "status" IS NOT NULL AND "storage_key" IS NOT NULL AND "filename" IS NOT NULL AND "mime" IS NOT NULL AND "size" IS NOT NULL AND "url" IS NULL AND "title" IS NULL) OR ("kind" = 'url' AND "url" IS NOT NULL AND "status" IS NULL AND "storage_key" IS NULL AND "filename" IS NULL AND "mime" IS NULL AND "size" IS NULL AND "sha256" IS NULL AND "expires_at" IS NULL AND NOT "sha256_verified")`
+			)
+		),
+		check('sagas_attachments_sha256', sql.raw(`"sha256" IS NULL OR "sha256" ~ '^[0-9a-f]{64}$'`)),
+		check(
+			'sagas_attachments_sha256_verified',
+			sql.raw(`NOT "sha256_verified" OR "sha256" IS NOT NULL`)
+		),
+		check(
+			'sagas_attachments_expires',
+			sql.raw(`("expires_at" IS NOT NULL) = ("kind" = 'file' AND "status" = 'pending')`)
+		)
+	]
+);
+
+export const storageDeletions = pgTable('sagas_storage_deletions', {
+	key: text('key').primaryKey(),
+	enqueuedAt: now('enqueued_at'),
+	attempts: integer('attempts').notNull().default(0),
+	lastError: text('last_error')
+});
 
 export const events = pgTable(
 	'sagas_events',
