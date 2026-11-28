@@ -13,6 +13,8 @@ const STATUS: Record<DomainErrorCode, number> = {
 	unavailable: 503
 };
 
+export const statusOf = (code: DomainErrorCode): number => STATUS[code];
+
 export function signedIn(locals: App.Locals): AuthUser {
 	if (!locals.user) error(401, 'Sign in first');
 	return locals.user;

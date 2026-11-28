@@ -3,7 +3,10 @@ import type { CallToolResult, Tool, ToolAnnotations } from '@modelcontextprotoco
 import { z } from 'zod';
 import type { AuthUser } from '../auth/users.ts';
 import type { Db } from '../db/client.ts';
+import type { AttachmentStorage } from '../domain/attachments.ts';
 import { DomainError } from '../domain/errors.ts';
+import { storageConfig } from '../config.ts';
+import { storageState } from '../storage/registry.ts';
 import { Presenter } from './present.ts';
 import { run, toErrorResult, type Reply } from './result.ts';
 
@@ -82,9 +85,19 @@ type Registered = {
 	body: Body;
 };
 
+export type McpDeps = {
+	storage?: () => AttachmentStorage;
+	now?: () => Date;
+	random?: () => number;
+};
+
 export type Tools = {
 	db: Db;
 	actor: AuthUser;
+	origin: string;
+	storage: () => AttachmentStorage;
+	now: () => Date;
+	random: () => number;
 	define<S extends z.ZodRawShape>(
 		name: string,
 		spec: {
@@ -103,12 +116,21 @@ export type Registry = {
 	call(name: string, args: unknown): Promise<CallToolResult>;
 };
 
-export function toolRegistry(db: Db, actor: AuthUser, origin: string): Registry {
+export function toolRegistry(
+	db: Db,
+	actor: AuthUser,
+	origin: string,
+	deps: McpDeps = {}
+): Registry {
 	const registered = new Map<string, Registered>();
 	return {
 		tools: {
 			db,
 			actor,
+			origin,
+			storage: deps.storage ?? (() => ({ ...storageState(), prefix: storageConfig.prefix })),
+			now: deps.now ?? (() => new Date()),
+			random: deps.random ?? Math.random,
 			define(name, spec, body) {
 				const schema = z.strictObject(spec.input);
 				const inputSchema = z.toJSONSchema(schema, { io: 'input', target: 'draft-7' });

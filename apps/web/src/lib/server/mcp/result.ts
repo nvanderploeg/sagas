@@ -3,7 +3,11 @@ import { DomainError } from '../domain/errors.ts';
 
 // `summary` is one line for a human; the text content repeats `data` after it, so a client that
 // reads only text still gets every key the next call needs.
-export type Reply = { data: Record<string, unknown>; summary: string };
+export type Reply = {
+	data: Record<string, unknown>;
+	summary: string;
+	blocks?: CallToolResult['content'];
+};
 
 export function reply(data: Record<string, unknown>, summary: string): Reply {
 	return { data, summary };
@@ -11,7 +15,10 @@ export function reply(data: Record<string, unknown>, summary: string): Reply {
 
 export function toResult(value: Reply): CallToolResult {
 	return {
-		content: [{ type: 'text', text: `${value.summary}\n${JSON.stringify(value.data)}` }],
+		content: [
+			{ type: 'text', text: `${value.summary}\n${JSON.stringify(value.data)}` },
+			...(value.blocks ?? [])
+		],
 		structuredContent: value.data
 	};
 }

@@ -4,6 +4,11 @@ import { resolveScrollPath } from '#lib/server/domain/scrolls.ts';
 import { readAtSeq } from '#lib/server/events/log.ts';
 import { signedIn } from '#lib/server/ui/form.ts';
 import { findRealmByKey, toJson } from '#lib/server/ui/reads.ts';
+import {
+	attachmentActions,
+	readAttachments,
+	scrollOwner
+} from '#lib/server/ui/attachment-actions.ts';
 import { scrollActions } from '#lib/server/ui/scroll-actions.ts';
 import { readMissingScroll, readScrollPage } from '#lib/server/ui/scroll-reads.ts';
 import { normalizePath } from '#lib/ui/scroll-path.ts';
@@ -26,11 +31,17 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		return {
 			seq: null,
 			page: null,
+			attachments: [],
 			missing: toJson(await readMissingScroll(db, viewer, realm.id, path))
 		};
 	}
 	const { seq, value } = await readAtSeq(db, (tx) => readScrollPage(tx, viewer, found.scroll.id));
-	return { seq, page: toJson(value), missing: null };
+	return {
+		seq,
+		page: toJson(value),
+		attachments: await readAttachments(viewer, `${realm.key}:${canonical}`),
+		missing: null
+	};
 };
 
-export const actions: Actions = scrollActions;
+export const actions: Actions = { ...scrollActions, ...attachmentActions(scrollOwner) };

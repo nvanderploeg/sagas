@@ -79,8 +79,9 @@ A result has `structuredContent` and one text item: a one-line summary, a newlin
 - **Outcome**: `{ labour, verdict, recorded }`, `labour` the Labour's current key.
 - **Pulse**: `{ id, note, evidence, author, createdAt }`, with `weight` when it is listed by `get_sentiment`. `evidence` items are `{ href, label | null }` or `{ labour }`, a Labour's current key; one naming a deleted Labour is left out. `author` is a username and `createdAt` an ISO time.
 - **User**: `{ id, username, displayName, kind, isAdmin }`.
+- **Attachment**: `{ id, kind: "file" | "url", labourId | null, scrollId | null, createdById, via | null, createdAt, filename, mime, size, sha256, sha256Verified, url, title }`; the file fields are null for a URL, `url` and `title` null for a file.
 
-An error is a result with `isError: true`, its message as text, and `structuredContent: { error: { code, message } }`. `code` is `invalid` (bad or unknown arguments included), `not_found` (an unknown tool included), `conflict` or `forbidden`; any other failure is `internal`, with no detail. Messages name Labours by key.
+An error is a result with `isError: true`, its message as text, and `structuredContent: { error: { code, message } }`. `code` is `invalid` (bad or unknown arguments included), `not_found` (an unknown tool included), `conflict`, `forbidden` or `unavailable` (attachment storage is down); any other failure is `internal`, with no detail. Messages name Labours by key.
 
 ## Tools
 
@@ -157,6 +158,24 @@ Semantics, the Scroll result and `placement` among siblings are in `docs/scrolls
 | `search_scrolls` | `realm, query, limit? (20, max 100)`                                                | `{ scrolls: [{ id, path, url, title, snippet }] }`                   |
 
 A stale `version` is `conflict`, naming who saved since. `labours` lists only Labours in Realms you can see.
+
+### Attachments
+
+An Attachment is a file or a URL owned by one Labour or one Scroll (`CONTEXT.md`). `on` is a Labour key (any case, a former key included) or `REALM:path` for a Scroll. A file is uploaded in three steps: `begin_upload`, a `PUT` of the bytes to `upload.url` with exactly `upload.headers`, then `confirm_upload`; only confirmed Attachments are listed. Every `url` in a result is absolute. Viewers can list and read; adding, uploading and removing need an editor.
+
+| Tool                | Input                               | Output                                                |
+| ------------------- | ----------------------------------- | ----------------------------------------------------- |
+| `storage_info`      | none                                | `{ driver, available, maxBytes }`                     |
+| `begin_upload`      | `on, filename, size, mime, sha256?` | `{ id, upload: { method, url, headers, expiresAt } }` |
+| `confirm_upload`    | `id`                                | `{ attachment: Attachment }`                          |
+| `add_attachment`    | `on, url, title?`                   | `{ attachment: Attachment }`                          |
+| `list_attachments`  | `on`                                | `{ attachments: Attachment[] }`, oldest first         |
+| `read_attachment`   | `id, offset?, limit?`               | see below                                             |
+| `remove_attachment` | `id`                                | `{ attachment: Attachment }`                          |
+
+`read_attachment` of a png, jpeg, gif or webp returns `{ attachment, download: { url, expiresAt } }` and an image content block (`{ type: "image", data, mimeType }`) after the text; of `text/plain` or `text/markdown`, `{ attachment, download, text, offset, total }`, `text` sliced by `offset` and `limit` in characters; of any other file, `{ attachment, download }`; of a URL, `{ attachment }`. `begin_upload`, `confirm_upload` and reading a file are `unavailable` while storage is down; URL Attachments and `list_attachments` keep working.
+
+The `sagas-mcp` helper adds `attach_file { path, on, mime? }` whenever the server lists `begin_upload`: it reads the local file at `path` (relative to the helper's working directory), runs `begin_upload`, `PUT`s the bytes and runs `confirm_upload`, returning that result. `mime` defaults from the extension (`application/octet-stream` when unknown). An unreadable file or a refused `PUT` is an error result, and `confirm_upload` is not called.
 
 ### Attributes
 
