@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { and, eq } from 'drizzle-orm';
 import type { Handle } from '../db/client.ts';
 import { labours, realmMembers } from '../db/schema.ts';
@@ -18,6 +19,16 @@ export function accessEnforced(): boolean {
 	return enforced;
 }
 
+const system = new AsyncLocalStorage<number>();
+
+// Run `body` with User `userId` holding Owner rights in every Realm without a Membership. Only
+// in-process work may enter it: never wrap a request, or a token for that User inherits it.
+export function asSystem<T>(userId: number, body: () => T): T {
+	return system.run(userId, body);
+}
+
+const isSystem = (userId: number): boolean => system.getStore() === userId;
+
 export const atLeast = (role: Role, needed: Role): boolean => RANK[role] >= RANK[needed];
 
 // An Offer grants nothing, so only an active Membership has a role.
@@ -26,6 +37,7 @@ export async function memberRole(
 	realmId: number,
 	userId: number
 ): Promise<Role | null> {
+	if (isSystem(userId)) return 'owner';
 	return (
 		(
 			await db
@@ -68,7 +80,7 @@ export async function canSeeRealm(
 
 // The Realms the User is an active member of; null when access is not enforced, meaning all.
 export async function visibleRealmIds(db: Handle, user: { id: number }): Promise<number[] | null> {
-	if (!enforced) return null;
+	if (!enforced || isSystem(user.id)) return null;
 	return (
 		await db
 			.select({ id: realmMembers.realmId })

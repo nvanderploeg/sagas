@@ -14,6 +14,7 @@ import {
 	embeddingModelDir,
 	embeddingThreads,
 	eventRetentionMs,
+	librarianConfig,
 	storageConfig,
 	surveyRetentionMs,
 	webhookAllowPrivate,
@@ -24,6 +25,7 @@ import {
 	webhookMaxPerUser
 } from '#lib/server/config.ts';
 import { rebuildDerived } from '#lib/server/agent/derived.ts';
+import { createInference, scheduleLibrarian } from '#lib/server/librarian/index.ts';
 import { scheduleRecurrences } from '#lib/server/domain/recurrences.ts';
 import { scheduleAgentPruning } from '#lib/server/agent/prune.ts';
 import { loadEmbedder, setEmbedder } from '#lib/server/agent/vectors/embedder.ts';
@@ -57,6 +59,13 @@ export const init: ServerInit = async () => {
 	if (webhookKey) await startWebhooks(db, webhookKey);
 	void startEmbeddings(db);
 	void startLocalStorage();
+	if (librarianConfig.enabled) {
+		scheduleLibrarian(db, {
+			config: librarianConfig,
+			tickMs: librarianConfig.tickMs,
+			inference: createInference(librarianConfig)
+		});
+	}
 };
 
 async function startLocalStorage(): Promise<void> {

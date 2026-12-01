@@ -553,6 +553,112 @@ export async function deleteAttribute(
 	});
 }
 
+// A merge fits values and Pulses to the shorter list without judging any Labour anew, so it
+// keeps each value's set_by and set_at and leaves revised_at alone.
+export async function mergeMember(
+	db: Db,
+	actor: Actor,
+	realmId: number,
+	input: { key: string; from: string; into: string },
+	now: Date = new Date()
+): Promise<{ version: number; values: number; pulses: number }> {
+	return transact(db, async (tx) => {
+		await getRealm(tx, realmId);
+		await requireRealmRole(tx, actor, realmId, 'owner');
+		const row = await findAttribute(tx, realmId, normalizeKey(input.key));
+		if (row === undefined) throw new DomainError('not_found', 'Attribute not found');
+		if (row.kind !== 'tags') invalid(`Attribute "${row.key}" is ${row.kind}; only tags merge`);
+		const spec = specOf(row) as TagsSpec;
+		const has = (key: string) => spec.members.some((member) => member.key === key);
+		if (!has(input.from)) invalid(`"${input.from}" is not a member of "${row.key}"`);
+		if (!has(input.into)) invalid(`"${input.into}" is not a member of "${row.key}"`);
+		if (input.from === input.into) invalid('A member cannot merge into itself');
+
+		const holders = await tx
+			.select({ labourId: labourAttributes.labourId, value: labourAttributes.value })
+			.from(labourAttributes)
+			.where(eq(labourAttributes.attributeId, row.id));
+		let values = 0;
+		for (const { labourId, value } of holders) {
+			const held = value as string[];
+			if (!held.includes(input.from)) continue;
+			const next = [...new Set(held.map((key) => (key === input.from ? input.into : key)))].sort();
+			await tx
+				.update(labourAttributes)
+				.set({ value: next })
+				.where(
+					and(eq(labourAttributes.labourId, labourId), eq(labourAttributes.attributeId, row.id))
+				);
+			values += 1;
+		}
+
+		const pulsesMoved =
+			(
+				await tx
+					.update(pulses)
+					.set({ member: input.into })
+					.where(and(eq(pulses.attributeId, row.id), eq(pulses.member, input.from)))
+			).rowCount ?? 0;
+
+		await tx
+			.update(attributes)
+			.set({
+				spec: { ...spec, members: spec.members.filter((member) => member.key !== input.from) },
+				updatedAt: now
+			})
+			.where(eq(attributes.id, row.id));
+		await bumpRealms(tx, [realmId], now);
+		return { version: (await readRealmAgent(tx, realmId)).version, values, pulses: pulsesMoved };
+	});
+}
+
+// A member no Labour holds and no Pulse names changes no value when it goes, so dropping it
+// leaves revised_at alone. Returns the members dropped; one still in use is kept.
+export async function dropUnusedMembers(
+	db: Db,
+	actor: Actor,
+	realmId: number,
+	input: { key: string; members: string[] },
+	now: Date = new Date()
+): Promise<string[]> {
+	return transact(db, async (tx) => {
+		await getRealm(tx, realmId);
+		await requireRealmRole(tx, actor, realmId, 'owner');
+		const row = await findAttribute(tx, realmId, normalizeKey(input.key));
+		if (row === undefined) throw new DomainError('not_found', 'Attribute not found');
+		if (row.kind !== 'tags')
+			invalid(`Attribute "${row.key}" is ${row.kind}; only tags drop members`);
+		const spec = specOf(row) as TagsSpec;
+
+		const used = new Set<string>();
+		for (const { value } of await tx
+			.select({ value: labourAttributes.value })
+			.from(labourAttributes)
+			.where(eq(labourAttributes.attributeId, row.id))) {
+			for (const key of value as string[]) used.add(key);
+		}
+		for (const { member } of await tx
+			.selectDistinct({ member: pulses.member })
+			.from(pulses)
+			.where(and(eq(pulses.attributeId, row.id), isNotNull(pulses.member)))) {
+			used.add(member!);
+		}
+
+		const asked = new Set(input.members);
+		const dropped = spec.members
+			.map((member) => member.key)
+			.filter((key) => asked.has(key) && !used.has(key));
+		const kept = spec.members.filter((member) => !dropped.includes(member.key));
+		if (dropped.length === 0 || kept.length === 0) return [];
+		await tx
+			.update(attributes)
+			.set({ spec: { ...spec, members: kept }, updatedAt: now })
+			.where(eq(attributes.id, row.id));
+		await bumpRealms(tx, [realmId], now);
+		return dropped;
+	});
+}
+
 export async function tuneRealm(
 	db: Db,
 	actor: Actor,
