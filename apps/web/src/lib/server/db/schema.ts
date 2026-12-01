@@ -1048,6 +1048,39 @@ export const labourNeeds = pgTable(
 	]
 );
 
+// The Librarian's last pass over one Realm, per docs/librarian.md.
+export const librarianPasses = pgTable(
+	'sagas_librarian_passes',
+	{
+		realmId: integer('realm_id')
+			.primaryKey()
+			.references(() => realms.id, { onDelete: 'cascade' }),
+		// The newest Event seq when the pass began; Events above it are changes it has not seen.
+		seq: integer('seq').notNull(),
+		mode: text('mode', { enum: ['local', 'full'] }).notNull(),
+		startedAt: epoch('started_at').notNull(),
+		finishedAt: epoch('finished_at').notNull(),
+		// False when the budget ran out or the model failed with work left.
+		complete: boolean('complete').notNull(),
+		report: json('report').notNull().$type<unknown>(),
+		error: text('error')
+	},
+	() => [check('sagas_librarian_passes_mode', sql.raw(`"mode" IN ('local', 'full')`))]
+);
+
+// When the Librarian last saw a tags member held by a Labour or named by a Pulse.
+export const librarianMembers = pgTable(
+	'sagas_librarian_members',
+	{
+		attributeId: integer('attribute_id')
+			.notNull()
+			.references(() => attributes.id, { onDelete: 'cascade' }),
+		member: text('member').notNull(),
+		seenAt: epoch('seen_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.attributeId, t.member] })]
+);
+
 // A Labour's embedding, per docs/agent-layer-data.md. Derived: a missing or stale row is rebuilt.
 export const labourVectors = pgTable('sagas_labour_vectors', {
 	labourId: integer('labour_id')

@@ -166,3 +166,40 @@ export function checkBodySizeLimit(maxBytes: number, raw: string | undefined): v
 		);
 	}
 }
+
+export type LibrarianConfig = {
+	enabled: boolean;
+	tickMs: number;
+	intervalMs: number;
+	maxLabours: number;
+	maxMs: number;
+	idleMemberMs: number;
+	provider: 'claude';
+	apiKey: string | null;
+	models: { appraise: string; tend: string };
+};
+
+export function parseLibrarianConfig(env: NodeJS.ProcessEnv): LibrarianConfig {
+	const provider = env.LIBRARIAN_PROVIDER?.trim() || 'claude';
+	if (provider !== 'claude') {
+		throw new Error(`LIBRARIAN_PROVIDER must be claude, got "${provider}"`);
+	}
+	return {
+		enabled: env.LIBRARIAN_ENABLED?.trim() !== 'false',
+		tickMs: positiveNumber('LIBRARIAN_TICK_MINUTES', env.LIBRARIAN_TICK_MINUTES, 60) * 60_000,
+		intervalMs:
+			positiveNumber('LIBRARIAN_INTERVAL_HOURS', env.LIBRARIAN_INTERVAL_HOURS, 24) * HOUR_MS,
+		maxLabours: positiveInteger('LIBRARIAN_MAX_LABOURS', env.LIBRARIAN_MAX_LABOURS, 100),
+		maxMs: positiveNumber('LIBRARIAN_MAX_MINUTES', env.LIBRARIAN_MAX_MINUTES, 15) * 60_000,
+		idleMemberMs:
+			positiveNumber('LIBRARIAN_MEMBER_IDLE_DAYS', env.LIBRARIAN_MEMBER_IDLE_DAYS, 90) * DAY_MS,
+		provider,
+		apiKey: env.ANTHROPIC_API_KEY?.trim() || null,
+		models: {
+			appraise: env.LIBRARIAN_APPRAISE_MODEL?.trim() || 'claude-haiku-5-5',
+			tend: env.LIBRARIAN_TEND_MODEL?.trim() || 'claude-sonnet-5-5'
+		}
+	};
+}
+
+export const librarianConfig = parseLibrarianConfig(process.env);

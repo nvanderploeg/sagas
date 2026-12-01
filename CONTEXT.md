@@ -174,7 +174,10 @@ What became of a Labour a Survey returned: `picked`, `skipped` or `done`.
 An Agent user that posts Pulses from what it watches, such as a Discord server or a forum.
 
 **Librarian**:
-The Agent user that keeps the agent layer current: it appraises Labours, turns reports into Pulses, files unfiled Pulses and tends each Realm's Attributes. It is the feeder for a Realm's own tickets. Its role is the `product/librarian` Scroll.
+The Agent user `librarian`, run by the server, that keeps the agent layer current: it appraises Labours, turns reports into Pulses, files unfiled Pulses and tends each Realm's Attributes. It is the feeder for a Realm's own tickets. It works every Realm with Owner rights and no Membership, but only inside its own pass; a token for the same User gets no such rights. Each Realm gets at most one pass a day, and only once something changed. Without a model it does only the local work. Its role is the `product/librarian` Scroll; how the server runs it is `docs/librarian.md`.
+
+**Pass**:
+One run of the Librarian over one Realm, recorded with what it did and whether it left work.
 
 **Webhook**:
 A URL a User registers so sagas POSTs it the Events it subscribes to, by Event type and Realm. Its Owner or an Admin manages it. The contract is `docs/webhooks.md`.

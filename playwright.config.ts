@@ -58,7 +58,9 @@ export default defineConfig({
 				ADMIN_EMAILS: adminEmail,
 				BODY_SIZE_LIMIT: '27262976',
 				SAGAS_STORAGE_DIR: join(runDir, 'files'),
-				SAGAS_STORAGE_SECRET: 'e2e-storage-secret-at-least-32-chars'
+				SAGAS_STORAGE_SECRET: 'e2e-storage-secret-at-least-32-chars',
+				// A pass would write the agent layer under the specs' feet.
+				LIBRARIAN_ENABLED: 'false'
 			}
 		}
 	]
