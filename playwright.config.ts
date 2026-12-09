@@ -12,6 +12,9 @@ import {
 	serverUrl
 } from './e2e/support/env.ts';
 
+// adapter-node refuses an empty ORIGIN, so an inherited one has to be removed, not blanked.
+delete process.env.ORIGIN;
+
 export default defineConfig({
 	testDir: 'e2e',
 	testMatch: '**/*.e2e.ts',
@@ -50,7 +53,6 @@ export default defineConfig({
 				// Keep this missing: the e2e suite runs without the embedding model.
 				EMBEDDING_MODEL_DIR: join(runDir, 'no-embedding-model'),
 				STREAM_HEARTBEAT_MS: '300',
-				ORIGIN: '',
 				PROTOCOL_HEADER: '',
 				HOST_HEADER: '',
 				FIREBASE_PROJECT_ID: firebaseProject,
